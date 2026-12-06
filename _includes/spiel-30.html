@@ -1960,10 +1960,6 @@ function toast(t){el("toast").textContent=t;el("toast").hidden=false;clearTimeou
 const rollennamen={erz:"Erzählerin",tor:"Torwache",granulo:"Granulo",makro:"Makro",bran:"Bran",tilda:"Tilda"};
 const begruessung={A:"gateAgain",C:"granuloAgain",D:"macroAgain",F:"branAgain",G:"tildaAgain"};
 function wissenskennung(s){return s.voiceKey===7?"R":s.code}
-function aufnahmeFuer(s){
-  const eintrag=hoerbeitraege[wissenskennung(s)];
-  return eintrag.clip?speechClips[eintrag.clip]:eintrag;
-}
 function closeVoice(){
   if(!wiedergabe)return;
   const {medium,reset}=wiedergabe;wiedergabe=null;
@@ -2034,7 +2030,7 @@ function filmKarte(parent,index,sofort=false,nachFilm=null){
   laenge.textContent=Number.isFinite(sek)&&sek>0?Math.floor(sek/60)+":"+String(sek%60).padStart(2,"0")+" Min.":"";
   beschriftung.append(typ,titel,laenge);taste.append(foto,beschriftung);karte.append(taste);
   const transcript=document.createElement("details");transcript.className="filmtext";
-  const zeiger=document.createElement("summary");zeiger.textContent="Filmtext lesen";
+  const zeiger=document.createElement("summary");zeiger.textContent="Gesprochenen Filmtext mitlesen";
   const text=document.createElement("p");text.textContent=film.text;transcript.append(zeiger,text);
   const meldung=document.createElement("div");meldung.className="smalltxt";meldung.setAttribute("role","status");
   parent.append(karte,transcript,meldung);
@@ -2044,6 +2040,11 @@ function filmKarte(parent,index,sofort=false,nachFilm=null){
     video.controls=true;video.playsInline=true;video.preload="metadata";video.muted=!state.voice;
     video.setAttribute("playsinline","");video.setAttribute("aria-label",film.titel);video.tabIndex=0;
     video.poster=film.poster;video.src=film.src;
+    if(video.addTextTrack&&typeof VTTCue==="function"){
+      const spur=video.addTextTrack("captions","Gesprochener Filmtext","de");
+      for(const [start,ende,satz] of film.untertitel)spur.addCue(new VTTCue(start,ende,satz));
+      spur.mode="showing";
+    }
     const ton=document.createElement("button");ton.type="button";ton.className="sprechknopf filmton";
     ton.textContent="Filmton einschalten";ton.hidden=!video.muted;
     ton.onclick=()=>{
@@ -2061,7 +2062,7 @@ function filmKarte(parent,index,sofort=false,nachFilm=null){
     function loslassen(){if(aktiverFilm===video){aktiverFilm=null;score.setDucked(false)}}
     function gescheitert(){
       if(!video.isConnected)return;
-      loslassen();transcript.open=true;meldung.textContent="Der Film konnte hier nicht geladen werden. Du kannst den Filmtext lesen oder die Stationsstimme anhören.";
+      loslassen();transcript.open=true;meldung.textContent="Der Film konnte hier nicht geladen werden. Du kannst den Gesprochenen Filmtext mitlesen oder die Stationsstimme anhören.";
       karte.replaceChildren(taste);
     }
     video.onplay=video.onplaying=beginnen;
@@ -2105,20 +2106,74 @@ function abwehrSchaubild(){
 }
 function abwehrVergleich(){
   return `<div class="abwehrvergleich">
-    <article><h3>Unspezifische Immunabwehr</h3><small>Angeboren</small>
-    <p>Haut und Schleimhäute schützen von Anfang an. Dringt etwas ein, reagieren Zellen im Gewebe innerhalb von Minuten bis Stunden auf typische Erregermuster oder Schäden.</p>
-    <p><b>Im Spiel</b> ruft die Glocke Hilfe. Granulo und Makro können Eindringlinge aufnehmen, auch wenn sie ihnen zum ersten Mal begegnen.</p></article>
-    <article><h3>Spezifische Immunabwehr</h3><small>Erworben · adaptiv</small>
-    <p>Passende B- und T-Zellen erkennen ein bestimmtes Antigen. Bis sie sich beim ersten Kontakt ausreichend vermehrt haben, vergehen meist einige Tage. Gedächtniszellen ermöglichen später eine schnellere Antwort.</p>
-    <p><b>Im Spiel</b> binden Brans Antikörper an freie Viren. Tilda erkennt infizierte Körperzellen an präsentierten Virusstücken.</p></article></div>
-    <p class="zusammenspiel"><b>So greifen beide ineinander</b><br>Die Botin bringt Erregermaterial zum Lymphknoten. Später erleichtern passende Antikörper einer Fresszelle das Aufräumen. Die angeborene Abwehr bleibt dabei aktiv.</p>`;
+    <article><h3>Unspezifische Immunabwehr</h3><small>Angeboren</small><dl>
+    <dt>Was löst sie aus?</dt><dd>Barrieren schützen ständig. Im Gewebe reagieren Wächterzellen auf typische Merkmale vieler Erreger oder auf Schäden an eigenen Zellen.</dd>
+    <dt>Wer handelt?</dt><dd>Haut und Schleimhäute halten Erreger zurück. Botenstoffe locken unter anderem neutrophile Granulozyten an. Diese und Makrophagen können Erreger aufnehmen und abbauen.</dd>
+    <dt>Wie schnell?</dt><dd>Die Werkzeuge sind bereits vorhanden. Die örtliche Reaktion kann innerhalb von Minuten beginnen, auch beim allerersten Kontakt.</dd></dl></article>
+    <article><h3>Spezifische Immunabwehr</h3><small>Erworben · adaptiv</small><dl>
+    <dt>Was löst sie aus?</dt><dd>Aus vielen B- und T-Zellen reagieren diejenigen, deren Rezeptor zu einem bestimmten Antigen passt. Zusätzliche Signale helfen, sie zu aktivieren.</dd>
+    <dt>Wer handelt?</dt><dd>Aus B-Zellen entstehen Plasmazellen. Ihre Antikörper binden an freie Erreger. Zytotoxische T-Zellen erkennen infizierte Körperzellen an präsentierten Erregerstücken und können deren Absterben auslösen.</dd>
+    <dt>Wie schnell?</dt><dd>Beim ersten Kontakt dauert die Vermehrung passender Zellen meist Tage. Beim nächsten Kontakt mit demselben Antigen reagieren Gedächtniszellen schneller.</dd></dl></article></div>
+    <div class="zusammenspiel"><h3>Wo greifen beide ineinander?</h3>
+    <p><b>Auf dem Botenpfad</b> nimmt eine dendritische Zelle Erregermaterial auf. Im Lymphknoten zeigt sie ein Bruchstück. Dort kann eine passende T-Zelle mit zusätzlichen Signalen aktiviert werden.</p>
+    <p><b>In der Siegelwerkstatt</b> bindet ein passender Antikörper an das freie Virus. Eine Fresszelle erkennt den gebundenen Antikörper und nimmt das markierte Virus leichter auf.</p></div>`;
 }
 function koerperText(info){
-  return '<div class="artmarke '+info.art+'">'+abwehrArten[info.art]+'</div><h3 class="lerntitel">'+info.titel+'</h3>'+
-    '<p class="vorgang">'+info.vorgang+'</p><div class="folge"><h4>Warum das wichtig ist</h4><p>'+info.folge+'</p></div>';
+  return '<div class="vorlesetext"><div data-absatz class="artmarke '+info.art+'">'+abwehrArten[info.art]+'</div><h3 data-absatz class="lerntitel">'+info.titel+'</h3>'+
+    '<p data-absatz class="vorgang">'+info.vorgang+'</p><div class="erkennungsmerkmal"><h4 data-absatz>'+abschnittTitel.merkmal+'</h4><p data-absatz>'+info.merkmal+'</p></div>'+
+    '<div class="folge"><h4 data-absatz>'+abschnittTitel.folge+'</h4><p data-absatz>'+info.folge+'</p></div></div>';
+}
+function fachtextHoeren(taste,info){
+  const teile=taste.parentElement.querySelectorAll(".vorlesetext [data-absatz]");
+  let bisher=-1;
+  return hoertaste(taste,{rolle:"erz",src:info.src},"Diesen Text vorlesen · Erzählerin",null,zeit=>{
+    let index=-1;
+    if(zeit!==null)for(const start of info.zeiten){if(start>zeit)break;index++}
+    if(index===bisher)return;
+    if(bisher>=0)teile[bisher].removeAttribute("aria-current");
+    if(index>=0)teile[index].setAttribute("aria-current","true");
+    bisher=index;
+  });
+}
+// Jede Frage verändert ein Detail der Szene, damit die Zuordnung begründet werden muss.
+const abwehrProben={
+  A:["Speichel spült zwei verschiedene Erreger aus dem Mund. Warum wirkt er bei beiden?","Eine Barriere wirkt breit","Zwei Gedächtniszellen erkennen sie",0,"Spülen wirkt mechanisch und setzt keinen früheren Kontakt voraus."],
+  B:["Ein Virus gelangt ins Gewebe. Welcher Befund zeigt bereits eine Abwehrreaktion?","Das Virus befindet sich hinter der Schleimhaut","Wächterzellen setzen Botenstoffe frei",1,"Das Eindringen beschreibt den Erreger. Erst die Freisetzung der Botenstoffe beschreibt hier die Reaktion des Körpers."],
+  H:["Ein sauberer Splitter verletzt die Haut. Kann die Alarmglocke auch ohne nachgewiesene Erreger läuten?","Ja, geschädigtes Gewebe kann Alarm auslösen","Erst wenn ein passender Antikörper bindet",0,"Auch Schäden an eigenen Zellen können eine angeborene Entzündungsreaktion auslösen. Rötung allein verrät dir den Auslöser nicht."],
+  C:["Granulo trifft zum ersten Mal auf eine Bakterienart. Wie kann er sie trotzdem erkennen?","Ein Gedächtnis für diese Bakterienart","Ein Muster, das viele Bakterien tragen",1,"Angeborene Rezeptoren können wiederkehrende Merkmale erkennen. Granulo muss diese Bakterienart vorher nie getroffen haben."],
+  D:["Makro umschliesst einen Erreger. Wann kommt eine spezifische Erkennung hinzu?","Sobald er den Erreger verschluckt","Wenn eine passende T-Zelle ein präsentiertes Stück erkennt",1,"Die Aufnahme ist angeborene Abwehr. Für die Erkennung des präsentierten Stücks braucht die T-Zelle den passenden Rezeptor."],
+  E:["Ein Virus verändert die Stelle, an die ein Antikörper bindet. Was kann sich ändern?","Dieser Antikörper bindet schlechter","Alle Fresszellen verlieren ihre Funktion",0,"Die Bindung hängt von der Passform ab. Andere Antikörper können weiterhin andere Merkmale erkennen."],
+  I:["Die Botin erreicht den Lymphknoten. Welche T-Zelle reagiert mit zusätzlichen Startsignalen?","Jede vorbeikommende T-Zelle","Die T-Zelle mit passendem Rezeptor",1,"Die Botin verbindet beide Wege. Sie bringt Material aus dem Gewebe, die T-Zelle erkennt ein bestimmtes präsentiertes Stück."],
+  J:["Freie Viren und infizierte Körperzellen sind gleichzeitig vorhanden. Welche Antwort passt?","Beide gezielten Wege können gleichzeitig wirken","Die T-Zellen warten, bis alle freien Viren weg sind",0,"Die Wege haben unterschiedliche Ziele. Antikörper erreichen freie Viren, zytotoxische T-Zellen prüfen Körperzellen."],
+  F:["Warum reagiert ausgerechnet Brans passender Schwarm?","Alle B-Zellen bauen bei Bedarf denselben Rezeptor","Das Antigen bindet an einen bereits passenden Rezeptor",1,"Der Kontakt wählt passende B-Zellen aus. Nach ihrer Aktivierung vermehren sie sich."],
+  K:["Ein Makrophage frisst ein Virus, das mit Antikörpern bedeckt ist. Wer hat welchen Teil geleistet?","Die Plasmazelle frisst, der Makrophage produziert Antikörper","Der Antikörper bindet passend, der Makrophage nimmt auf",1,"Der Antikörper liefert die spezifische Markierung. Die Fresszelle der angeborenen Abwehr erkennt diese Markierung."],
+  G:["Eine T-Zelle sucht eine infizierte Körperzelle. Was prüft sie?","Ein präsentiertes Virusstück auf der Körperzelle","Einen freien Antikörper im Blut",0,"Der T-Zell-Rezeptor erkennt ein Virusstück zusammen mit seinem Trägermolekül auf der Körperzelle."],
+  N:["Du betrittst die Zellhalle. Was entspricht hier der Schlossmauer?","Die Haut des gesamten Körpers","Die Membran einer einzelnen Körperzelle",1,"Im Schlosshof stand die äussere Mauer für die Haut. Im Zellschloss betrachtest du eine einzelne Zelle."],
+  O:["Muss Tilda bis durch die Kernhülle gehen, um eine infizierte Zelle zu erkennen?","Nein, sie prüft die Zelloberfläche","Ja, sie muss die DNA im Zellkern lesen",0,"Die Kernhülle ist eine innere Raumgrenze. Virusstücke können an der äusseren Zelloberfläche präsentiert werden."],
+  P:["Im goldenen Buch steht die DNA der Körperzelle. Was ist bei dieser Virusinfektion das Zeichen für Tilda?","Ein Abschnitt aus dem goldenen Buch","Ein präsentiertes Stück eines Virusproteins",1,"Die T-Zelle erkennt ein passendes Proteinbruchstück auf der Oberfläche. Sie durchsucht das Erbarchiv nicht."],
+  Q:["Neue Viren verlassen eine infizierte Zelle. Was ändert sich jetzt?","Draussen können passende Antikörper an sie binden","Draussen können sich Viren selbständig vermehren",0,"Freie Viren sind für Antikörper erreichbar. Für ihre Vermehrung brauchen sie wieder eine passende Wirtszelle."],
+  R:["Beim zweiten Besuch reagiert die Abwehr rascher. Woran erkennst du das spezifische Gedächtnis?","An einer beliebigen Rötung","An der schnelleren Antwort auf dasselbe Antigen",1,"Die erste Begegnung hat passende Gedächtniszellen hinterlassen. Die angeborene Alarmreaktion ist schon beim ersten Kontakt rasch."],
+  L:["Granulo und eine B-Zelle stammen beide aus dem Knochenmark. Woran kannst du sie zuordnen?","An der Art, wie sie Erreger erkennen","Allein an ihrem Entstehungsort",0,"Granulo erkennt häufige Muster. Die B-Zelle hat einen Rezeptor für ein passendes Antigen."],
+  M:["Die T-Zelle hat den Thymus verlassen. An welchem Ort kann jetzt ihre erste gezielte Antwort beginnen?","In der Kernhülle einer befallenen Zelle","Im Lymphknoten bei einer antigenpräsentierenden Zelle",1,"Die Wachschule steht für die Reifung im Thymus. Die Begegnung mit dem passenden Antigen im Lymphknoten ist ein späterer Schritt."]
+};
+function abwehrProbe(ort,code){
+  const [frage,a,b,richtig,grund]=abwehrProben[code];
+  ort.innerHTML='<summary>Selbst prüfen</summary><p></p><div class="antwortwahl"></div><p role="status"></p>';
+  ort.querySelector("p").textContent=frage;
+  const antworten=ort.querySelector(".antwortwahl"),meldung=ort.querySelector("[role=status]");
+  [a,b].forEach((wort,i)=>button(wort,()=>{
+    meldung.textContent=(i===richtig?"Richtig. ":"Schau nochmals hin. ")+grund;
+    if(i===richtig)for(const taste of antworten.children)taste.disabled=true;
+  },"secondary",antworten));
 }
 function stationBadge(station){
   return '<span class="stationicon" style="--station:'+station.color+'" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+station.path+'"/></svg>'+station.code+'</span>';
+}
+function hudWortlaut(){
+  const eintrag=state.step===0?speechClips.intro:uebergaenge.B;
+  const block=el("hudLesen");
+  block.hidden=el("introTaste").hidden&&el("wagenHinweis").hidden;
+  if(el("hudWortlaut").textContent!==eintrag.text){block.open=false;el("hudWortlaut").textContent=eintrag.text}
 }
 function updateHUD(){
   const step=steps[state.step], station=getStation(state.step);
@@ -2129,7 +2184,7 @@ function updateHUD(){
   el("questStation").innerHTML=station?stationBadge(station)+'<span>Station '+station.code+' · '+station.name+'</span>':"";
   const amTor=state.step===0;
   el("introTaste").hidden=!amTor;el("auftaktFilm").hidden=!amTor;
-  el("wagenHinweis").hidden=step?.code!=="H";
+  el("wagenHinweis").hidden=step?.code!=="H";hudWortlaut();
   if(amTor)el("objective").textContent="Finde den blinden Passagier und entdecke, wie dein Körper Erreger abwehrt. Sprich am goldenen Torzeichen mit der Wache (E).";
   else el("objective").textContent=step?step.hint:"Besuche die beiden Zünfte vor dem Tor oder lies deinen Bericht in der Chronik.";
   score.setChapter(step?step.ch:6);
@@ -2182,7 +2237,6 @@ function mission(side=null){
   const revealLater=s.voiceKey===0||s.voiceKey===6;let roleHTML=role?'<div id="roleCard" class="rolecard" '+(revealLater?'hidden':'')+'><b>'+(role===game.roster[0]?'Tor Oris → ':'')+role.term+'</b> · '+role.job+'</div>':"";
   let sigil=s.artifact||s.puzzle?'<div class="sigil"><strong>'+runes[state.seal].icon+'</strong><span>Gravur auf Antigenum<br><b>'+runes[state.seal].name+'</b></span></div>':"";
   if(s.puzzle)sigil='<details class="koerper"><summary>Den Schlüssel aus meiner Tasche holen</summary>'+sigil+'</details>';
-  const wissen=aufnahmeFuer(s);
   const kennung=wissenskennung(s), filmNr=filmIndex(s);
   const info=stationsWissen[kennung];
   let solved=false;
@@ -2197,8 +2251,8 @@ function mission(side=null){
     '<p class="figureline">'+(voice?(voice.rolle==="erz"?voice.text:"«"+voice.text+"»"):s.line)+'</p><button type="button" class="sprechknopf" id="replay"></button></details>'+
     '<p id="filmWeiterHinweis" role="status"></p><button class="primary" type="button" id="zuHinweisen">Vorgang im Körper verstehen →</button></section>'+
     '<section class="stationsseite" id="sicht-koerper" aria-labelledby="wahl-koerper" hidden>'+
-    koerperText(info)+
-    roleHTML+'<button class="sprechknopf" id="wissenTaste" type="button"></button>'+schaubild+
+    '<button class="sprechknopf fachvorlesen" id="wissenTaste" type="button"></button>'+koerperText(info)+
+    roleHTML+schaubild+'<details class="zuordnung" id="abwehrProbe"></details>'+
     '<details class="dialogText"><summary>Unspezifisch und spezifisch vergleichen</summary>'+abwehrVergleich()+'</details>'+
     '<button class="primary" type="button" id="zumAuftrag">Aufgabe lösen →</button></section>'+
     '<section class="stationsseite" id="sicht-auftrag" aria-labelledby="wahl-auftrag" hidden>'+
@@ -2222,8 +2276,8 @@ function mission(side=null){
     el("stationsfilm").append(hinweis);
   }
   if(role)game.talk(role);
-  const fachstimme=rollennamen[wissen.rolle];
-  hoertaste(el("wissenTaste"),wissen,"Kurzfassung anhören · "+fachstimme,role&&wissen.rolle===voice?.rolle?role:null);
+  fachtextHoeren(el("wissenTaste"),info);
+  abwehrProbe(el("abwehrProbe"),kennung);
   if(voice){
     hoertaste(el("replay"),voice,(voice.rolle==="erz"?"Geschichte":"Dialog")+" · "+rollennamen[voice.rolle],role);
   }else{el("replay").hidden=true}
@@ -2357,10 +2411,10 @@ function abwehrLernen(introStarten=false,auftaktStarten=false){
     '<details class="lernregal"><summary>Die sechs Schritte der Abwehr anhören</summary>'+
     '<button type="button" id="ganzerWeg" class="sprechknopf"></button><ol class="abwehrfolge" id="abwehrfolge"></ol></details>'+
     '<p id="voiceHint" class="smalltxt stimmenstatus" role="status"></p>'+
-    '<details class="koerper" id="hoerPosten"><summary>Einführung und Stationen nachhören</summary><label for="hoerWahl">Ort und Thema wählen</label><select id="hoerWahl" class="hoerwahl"></select>'+
+    '<details class="koerper" id="hoerPosten"><summary>Einführung und Fachtexte anhören</summary><label for="hoerWahl">Ort und Thema wählen</label><select id="hoerWahl" class="hoerwahl"></select>'+
     '<article id="hoerBeitrag" class="bruecke" aria-live="polite"></article></details>'+
     '<details class="koerper"><summary>Die Fachbegriffe nachlesen</summary>'+abwehrUebersicht()+'</details>'+
-    '<details class="koerper"><summary>Wissen prüfen · vier kurze Fälle</summary><div id="transferMini"></div></details><div id="actions" class="row"></div>',"wide");
+    '<details class="koerper"><summary>Wissen prüfen · sechs kurze Fälle</summary><div id="transferMini"></div></details><div id="actions" class="row"></div>',"wide");
   const filmWahl=el("filmWahl");
   filmDaten.forEach((film,i)=>{
     const opt=document.createElement("option");opt.value=String(i);
@@ -2373,12 +2427,15 @@ function abwehrLernen(introStarten=false,auftaktStarten=false){
   filmWahl.selectedIndex=aktuellerFilm;
   function stationNachschlagen(abspielen){
     const i=filmWahl.selectedIndex;
-    el("nachschlageText").innerHTML=koerperText(stationsWissen[filmDaten[i].station]);
+    closeVoice();
+    const info=stationsWissen[filmDaten[i].station], block=el("nachschlageText");
+    block.innerHTML=koerperText(info);
+    fachtextHoeren(button("",null,"sprechknopf",block),info);
     filmKarte(el("medienfilm"),i,abspielen);
   }
   stationNachschlagen(false);
   filmWahl.onchange=()=>stationNachschlagen(true);
-  el("filmRegal").ontoggle=()=>{if(!el("filmRegal").open)stopFilm()};
+  el("filmRegal").ontoggle=()=>{if(!el("filmRegal").open){stopFilm();if(el("filmRegal").contains(wiedergabe?.taste||null))closeVoice()}};
   const liste=el("abwehrfolge");
   let aktuell=-1;
   function markieren(index){
@@ -2403,19 +2460,21 @@ function abwehrLernen(introStarten=false,auftaktStarten=false){
   for(const s of [...steps,...getSteps(state.seal,["L","M"])]){
     const station=stationList.find(ort=>ort.code===s.code);
     const ort=wissenskennung(s)==="R"?"Rückkehr ans Tor":station.name;
-    auswahl.push({titel:s.code+" · "+ort+" – "+s.wissen[0],aufnahme:aufnahmeFuer(s)});
+    const code=wissenskennung(s);
+    auswahl.push({titel:code+" · "+ort,info:stationsWissen[code]});
   }
   auswahl.forEach(({titel},i)=>{
     const opt=document.createElement("option");opt.value=String(i);opt.textContent=titel;wahl.append(opt);
   });
   function auswaehlen(abspielen){
     closeVoice();el("voiceHint").textContent="";
-    const {aufnahme,titel}=auswahl[wahl.selectedIndex]||auswahl[0];
-    beitrag.innerHTML='<strong>'+titel+'</strong><p>'+aufnahme.text+'</p><button type="button" id="buchTaste" class="sprechknopf"></button>';
-    const starten=hoertaste(el("buchTaste"),aufnahme,"Anhören · "+rollennamen[aufnahme.rolle]);
+    const {aufnahme,titel,info}=auswahl[wahl.selectedIndex]||auswahl[0];
+    beitrag.innerHTML='<strong>'+titel+'</strong><button type="button" id="buchTaste" class="sprechknopf"></button>'+(info?koerperText(info):'<p>'+aufnahme.text+'</p>');
+    const starten=info?fachtextHoeren(el("buchTaste"),info):hoertaste(el("buchTaste"),aufnahme,"Einführung anhören · Erzählerin");
     if(abspielen)starten();
   }
   wahl.onchange=()=>auswaehlen(true);
+  el("hoerPosten").ontoggle=()=>{if(!el("hoerPosten").open&&el("hoerPosten").contains(wiedergabe?.taste||null))closeVoice()};
   el("hoerPosten").open=introStarten;
   if(introStarten&&!state.voice){state.voice=true;save()}
   auswaehlen(introStarten);
@@ -2424,7 +2483,9 @@ function abwehrLernen(introStarten=false,auftaktStarten=false){
     ["Eine kleine Hautverletzung wird warm und rot. Im Gewebe locken Botenstoffe Fresszellen an. Welcher Abwehrweg reagiert hier zuerst?","Unspezifische Immunabwehr","Spezifische Immunabwehr",0,"Die schnelle Entzündungsreaktion gehört zur angeborenen Abwehr. Sie setzt schon beim ersten Kontakt ein.","Denke an die Alarmglocke. Fresszellen können auf typische Erregermuster reagieren, sobald sie ins Gewebe gerufen werden."],
     ["Bei erneutem Kontakt reagieren passende Gedächtniszellen rascher. Zu welchem Abwehrweg gehören sie?","Unspezifische Immunabwehr","Spezifische Immunabwehr",1,"B- und T-Gedächtniszellen gehören zur erworbenen Abwehr. Sie erkennen passende Antigene wieder.","Die Schleimhaut schützt auch beim ersten Kontakt. Welche Abwehr lernt bei der ersten Begegnung dazu?"],
     ["Ein Virus schwimmt frei zwischen Körperzellen. Was kann direkt daran binden?","Passende Antikörper","Eine zytotoxische T-Zelle",0,"Antikörper binden an passende Antigene auf dem freien Virus.","Tilda kontrolliert Zeichen auf Körperzellen. Hier ist das Virus noch frei."],
-    ["Eine Körperzelle zeigt einen Virusbestandteil. Wer kann ihr Absterben auslösen?","Eine Plasmazelle","Eine passende zytotoxische T-Zelle",1,"Die T-Zelle erkennt die veränderte Körperzelle. Plasmazellen geben Antikörper ab.","Eine Plasmazelle bildet Antikörper. Wer überprüft die Zeichen auf der Oberfläche der infizierten Zelle?"]
+    ["Eine Körperzelle zeigt einen Virusbestandteil. Wer kann ihr Absterben auslösen?","Eine Plasmazelle","Eine passende zytotoxische T-Zelle",1,"Die T-Zelle erkennt die veränderte Körperzelle. Plasmazellen geben Antikörper ab.","Eine Plasmazelle bildet Antikörper. Wer überprüft die Zeichen auf der Oberfläche der infizierten Zelle?"],
+    ["Eine dendritische Zelle zeigt im Lymphknoten ein Erregerstück. Eine passende T-Zelle wird aktiviert. Wie ordnest du den ganzen Vorgang ein?","Zusammenspiel beider Abwehrformen","Nur angeborene Abwehr",0,"Die dendritische Zelle bringt das Material aus dem Gewebe. Die passende T-Zelle beginnt eine gezielte Antwort.","Wer präsentiert hier das Stück, und wer erkennt es mit einem passenden Rezeptor?"],
+    ["Bei der zweiten Begegnung reagiert der Körper sehr schnell. Reicht die Geschwindigkeit, um die Abwehrform zu bestimmen?","Ja, schnell bedeutet immer unspezifisch","Nein, ich muss wissen, wer was erkennt",1,"Auch die spezifische Gedächtnisantwort kann rasch sein. Die Art der Erkennung und die beteiligten Zellen entscheiden.","Denke an die Gedächtniszellen am zweiten Markttag."]
   ];
   function zeigeFall(i){
     const f=faelle[i];mini.innerHTML='<p>'+f[0]+'</p><div class="antwortwahl"></div><p role="status"></p>';const actions=mini.querySelector(".antwortwahl"),meldung=mini.querySelector('[role="status"]');
