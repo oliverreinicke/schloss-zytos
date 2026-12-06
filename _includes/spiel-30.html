@@ -2032,18 +2032,28 @@ function filmKarte(parent,index,sofort=false,nachFilm=null){
   const transcript=document.createElement("details");transcript.className="filmtext";
   const zeiger=document.createElement("summary");zeiger.textContent="Gesprochenen Filmtext mitlesen";
   const text=document.createElement("p");text.textContent=film.text;transcript.append(zeiger,text);
+  const zeile=document.createElement("p");zeile.className="filmwortlaut";zeile.hidden=true;
+  zeile.setAttribute("aria-label","Im Film gesprochen");
   const meldung=document.createElement("div");meldung.className="smalltxt";meldung.setAttribute("role","status");
-  parent.append(karte,transcript,meldung);
+  parent.append(karte,zeile,transcript,meldung);
   function abspielen(automatisch){
     stopFilm();closeVoice();
     const video=document.createElement("video");
     video.controls=true;video.playsInline=true;video.preload="metadata";video.muted=!state.voice;
     video.setAttribute("playsinline","");video.setAttribute("aria-label",film.titel);video.tabIndex=0;
     video.poster=film.poster;video.src=film.src;
+    function mitlesen(){
+      if(!video.isConnected)return;
+      const satz=film.untertitel.find(([von,bis])=>video.currentTime>=von&&video.currentTime<bis)?.[2]||"";
+      if(zeile.textContent!==satz)zeile.textContent=satz;
+      zeile.hidden=!satz;
+    }
+    video.ontimeupdate=video.onseeked=mitlesen;
     if(video.addTextTrack&&typeof VTTCue==="function"){
       const spur=video.addTextTrack("captions","Gesprochener Filmtext","de");
       for(const [start,ende,satz] of film.untertitel)spur.addCue(new VTTCue(start,ende,satz));
-      spur.mode="showing";
+      spur.mode="hidden";
+      video.addEventListener("fullscreenchange",()=>{spur.mode=document.fullscreenElement===video?"showing":"hidden"});
     }
     const ton=document.createElement("button");ton.type="button";ton.className="sprechknopf filmton";
     ton.textContent="Filmton einschalten";ton.hidden=!video.muted;
@@ -2062,13 +2072,13 @@ function filmKarte(parent,index,sofort=false,nachFilm=null){
     function loslassen(){if(aktiverFilm===video){aktiverFilm=null;score.setDucked(false)}}
     function gescheitert(){
       if(!video.isConnected)return;
-      loslassen();transcript.open=true;meldung.textContent="Der Film konnte hier nicht geladen werden. Du kannst den Gesprochenen Filmtext mitlesen oder die Stationsstimme anhören.";
+      loslassen();zeile.hidden=true;transcript.open=true;meldung.textContent="Der Film konnte hier nicht geladen werden. Du kannst den gesprochenen Filmtext mitlesen oder unter «Im Körper» den Fachtext anhören.";
       karte.replaceChildren(taste);
     }
     video.onplay=video.onplaying=beginnen;
     video.onvolumechange=()=>{ton.hidden=!video.muted;if(aktiverFilm===video)score.setDucked(!video.muted&&video.volume>0)};
     video.onpause=loslassen;
-    video.onended=()=>{loslassen();if(video.isConnected)nachFilm?.()};
+    video.onended=()=>{loslassen();zeile.hidden=true;if(video.isConnected)nachFilm?.()};
     video.onerror=gescheitert;
     karte.replaceChildren(video,ton);meldung.textContent="";aktiverFilm=video;
     if(!automatisch)video.focus({preventScroll:true});
@@ -2119,9 +2129,10 @@ function abwehrVergleich(){
     <p><b>In der Siegelwerkstatt</b> bindet ein passender Antikörper an das freie Virus. Eine Fresszelle erkennt den gebundenen Antikörper und nimmt das markierte Virus leichter auf.</p></div>`;
 }
 function koerperText(info){
-  return '<div class="vorlesetext"><div data-absatz class="artmarke '+info.art+'">'+abwehrArten[info.art]+'</div><h3 data-absatz class="lerntitel">'+info.titel+'</h3>'+
-    '<p data-absatz class="vorgang">'+info.vorgang+'</p><div class="erkennungsmerkmal"><h4 data-absatz>'+abschnittTitel.merkmal+'</h4><p data-absatz>'+info.merkmal+'</p></div>'+
-    '<div class="folge"><h4 data-absatz>'+abschnittTitel.folge+'</h4><p data-absatz>'+info.folge+'</p></div></div>';
+  const [art,titel,vorgang,...abschnitte]=info.lesetext;
+  const details=(info.reihenfolge||["merkmal","folge"]).map((feld,i)=>
+    '<div class="'+(feld==="merkmal"?"erkennungsmerkmal":"folge")+'"><h4 data-absatz>'+abschnitte[2*i]+'</h4><p data-absatz>'+abschnitte[2*i+1]+'</p></div>').join("");
+  return '<div class="vorlesetext"><div data-absatz class="artmarke '+info.art+'">'+art+'</div><h3 data-absatz class="lerntitel">'+titel+'</h3><p data-absatz class="vorgang">'+vorgang+'</p>'+details+'</div>';
 }
 function fachtextHoeren(taste,info){
   const teile=taste.parentElement.querySelectorAll(".vorlesetext [data-absatz]");
@@ -2208,8 +2219,13 @@ async function play(){if(opening)return;opening=true;el("play").disabled=true;el
   try{if(!game){el("playLabel").textContent="Schlosshof wird geladen …";const events={frame:renderFrame,position(x,z,heading){Object.assign(state,{x,z,heading});save()},lost(){savePos();openPanel("lost","Grafik pausiert","Spielstand gesichert",'<p>Der Browser hat die 3D-Grafik angehalten. Lade das Spiel neu, um am letzten Speicherpunkt weiterzuspielen.</p><div class="row" id="actions"></div>');button("Spiel neu laden",()=>location.reload(),"primary")}};try{await warmHumanTextures(THREE);game=createAdventure(THREE,el("world"),events)}catch(e){console.warn("3D-Grafik nicht verfügbar",e);game=createKartenreise(el("world"),events)}};
     if(game.ready)await game.ready;el("titleScreen").hidden=true;el("hud").hidden=false;active=true;game.quality(state.gfx);updateHUD();game.start(state);save();setStartedControls();if(!state.intro)beginneAmTor();
   }catch(e){console.error(e);active=false;if(!game)el("world").replaceChildren();score.setEnabled(false);el("titleScreen").hidden=false;el("hud").hidden=true;el("bootError").hidden=false;el("learnFallback").hidden=false;el("bootError").textContent="Der Browser konnte die Spielansicht nicht öffnen. Öffne die heruntergeladene Datei in einem eigenen Browserfenster. Über «Immunabwehr verstehen» erreichst du die Filme und Erklärungen.";el("playLabel").textContent="Erneut versuchen"}finally{opening=false;el("play").disabled=false}}
-const wagenfundHoeren=hoertaste(el("wagenHinweis"),uebergaenge.B,"Fund und Weg zur Glocke anhören");
-const einstiegHoeren=hoertaste(el("introTaste"),speechClips.intro,"Auftrag anhören");
+let hudSpricht=false;
+function hudMitlesen(zeit){
+  if(zeit!==null&&!hudSpricht)el("hudLesen").open=true;
+  hudSpricht=zeit!==null;
+}
+const wagenfundHoeren=hoertaste(el("wagenHinweis"),uebergaenge.B,"Fund und Weg zur Glocke anhören",null,hudMitlesen);
+const einstiegHoeren=hoertaste(el("introTaste"),speechClips.intro,"Auftrag anhören",null,hudMitlesen);
 function beginneAmTor(){
   state.intro=true;save();setStartedControls();
   if(state.voice&&state.step===0)einstiegHoeren();
@@ -2246,8 +2262,8 @@ function mission(side=null){
   const ort=kennung==="R"?"Rückkehr ans Tor":(side?"Freiwillige Station ":"Station ")+station.code+" · "+station.name;
   openPanel("mission",ort,s.who,
     '<nav class="stationswahl" aria-label="Stationsbereiche">'+reitern+'</nav>'+
-    '<section class="stationsseite" id="sicht-szene" aria-labelledby="wahl-szene"><p class="szenensatz">'+info.szene+'</p>'+
-    '<div class="stationfilm" id="stationsfilm"></div><details class="dialogText"><summary>Gespräch nachlesen oder anhören</summary>'+
+    '<section class="stationsseite" id="sicht-szene" aria-labelledby="wahl-szene">'+
+    '<div class="stationfilm" id="stationsfilm"></div><details class="dialogText"><summary>Dein Auftrag in dieser Szene</summary><p class="szenensatz">'+info.szene+'</p></details><details class="dialogText"><summary>Gespräch nachlesen oder anhören</summary>'+
     '<p class="figureline">'+(voice?(voice.rolle==="erz"?voice.text:"«"+voice.text+"»"):s.line)+'</p><button type="button" class="sprechknopf" id="replay"></button></details>'+
     '<p id="filmWeiterHinweis" role="status"></p><button class="primary" type="button" id="zuHinweisen">Vorgang im Körper verstehen →</button></section>'+
     '<section class="stationsseite" id="sicht-koerper" aria-labelledby="wahl-koerper" hidden>'+
@@ -2409,7 +2425,7 @@ function abwehrLernen(introStarten=false,auftaktStarten=false){
     '<label for="filmWahl">Station wählen</label><select class="hoerwahl" id="filmWahl"></select><div class="medienfilm" id="medienfilm"></div><div id="nachschlageText"></div></details>'+
     '<details class="ratstafel"><summary>Wer hilft wem? Das Schaubild öffnen</summary>'+abwehrSchaubild()+'</details>'+
     '<details class="lernregal"><summary>Die sechs Schritte der Abwehr anhören</summary>'+
-    '<button type="button" id="ganzerWeg" class="sprechknopf"></button><ol class="abwehrfolge" id="abwehrfolge"></ol></details>'+
+    '<button type="button" id="ganzerWeg" class="sprechknopf"></button><p id="ablaufEinstieg">'+abwehrWeg.gesamt.text+'</p><ol class="abwehrfolge" id="abwehrfolge"></ol></details>'+
     '<p id="voiceHint" class="smalltxt stimmenstatus" role="status"></p>'+
     '<details class="koerper" id="hoerPosten"><summary>Einführung und Fachtexte anhören</summary><label for="hoerWahl">Ort und Thema wählen</label><select id="hoerWahl" class="hoerwahl"></select>'+
     '<article id="hoerBeitrag" class="bruecke" aria-live="polite"></article></details>'+
