@@ -1393,8 +1393,8 @@ function createAdventure(THREE,host,events) {
   renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   host.append(renderer.domElement);
-  const scene=new T.Scene(), camera=new T.PerspectiveCamera(53,1,.11,280);
-  const hofNebel=new T.Color(0xc9d6d3),archivNebel=new T.Color(0x554c4b);
+  const scene=new T.Scene(), camera=new T.PerspectiveCamera(53,1,.075,280);
+  const hofNebel=new T.Color(0xc9d6d3),archivNebel=new T.Color(0x92908a);
   scene.fog=new T.FogExp2(hofNebel,.0064);
   const himmelLicht=new T.HemisphereLight(0xe2eff8,0x97815f,1.06);scene.add(himmelLicht);
   // Cooler reflected daylight separates people and dark timber from the sunlit masonry.
@@ -1474,6 +1474,29 @@ function createAdventure(THREE,host,events) {
   const fluchtRichtung=new T.Vector3(), filmKamera=new T.Vector3(), filmBlick=new T.Vector3();
   let fluchtZeit=Infinity, zeigeFlucht=false;
   function beendeFluchtBlick(){if(zeigeFlucht){zeigeFlucht=false;cameraSnap=true}}
+  let kameraAbstand=zoom;
+  // Vom Auge aus prüfen, auch direkt hinter der Figur. Nur das Ausfahren wird geglättet.
+  function freierAbstand(sinus,cosinus,gewuenscht,steigung){
+    const radius=Math.max(.17,Math.min(.30,camera.aspect*.08+.075));
+    const belegt=d=>{
+      const x=pos.x-sinus*d,z=pos.z+cosinus*d,y=1.45+d*steigung;
+      return world.kameraBlockiert(x,y,z,radius)||signs.kameraBlockiert(x,y,z,radius);
+    };
+    let frei=0;
+    while(frei<gewuenscht){
+      const probe=Math.min(gewuenscht,frei+.19);
+      if(belegt(probe)){
+        let grenze=probe;
+        for(let i=0;i<4;i++){
+          const mitte=(frei+grenze)/2;
+          if(belegt(mitte))grenze=mitte;else frei=mitte;
+        }
+        return Math.max(0,frei-.06);
+      }
+      frei=probe;
+    }
+    return gewuenscht;
+  }
   function canPlace(x,z,r=.37){return !world.blocked(x,z,r)&&!signs.blocked(x,z,r)}
   function drive(dx,dz){
     const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.18));for(let i=0;i<n;i++){
@@ -1512,7 +1535,7 @@ function createAdventure(THREE,host,events) {
     if(stage===3&&goal?.code==="D"){const pts=route(-15,-4,9,8),owner=new T.Object3D();track.count=Math.min(40,pts.length);for(let j=0;j<track.count;j++){const p=pts[j];owner.position.set(p.x+(j%2?.17:-.17),.055,p.z);owner.rotation.set(-Math.PI/2,0,-.63);owner.scale.set(.105,.21,1);owner.updateMatrix();track.setMatrixAt(j,owner.matrix)}track.instanceMatrix.needsUpdate=true}else track.count=0;
   }
   function follow(target=goal){if(!target)return false;beendeFluchtBlick();laufziel=target;path=route(target.x,target.z);if(!path.length){path=null;return false}return true}
-  function start(data){playing=true;paused=false;running=true;pos.set(data.x,0,data.z);if(!schlossOffen&&pos.z< -31)pos.set(0,0,-27);if(!canPlace(pos.x,pos.z))pos.set(0,0,38);heading=data.heading;orbitYaw=0;pitch=0;hero.root.rotation.y=Math.PI-heading;cameraSnap=true;resize();if(!frame){previous=performance.now();frame=requestAnimationFrame(tick)}}
+  function start(data){world.synchronisiereTor();playing=true;paused=false;running=true;pos.set(data.x,0,data.z);if(!schlossOffen&&pos.z< -31)pos.set(0,0,-27);if(!canPlace(pos.x,pos.z))pos.set(0,0,38);heading=data.heading;orbitYaw=0;pitch=0;hero.root.rotation.y=Math.PI-heading;cameraSnap=true;resize();if(!frame){previous=performance.now();frame=requestAnimationFrame(tick)}}
   function setPause(v){paused=v;keys.clear();forwardTime=0;speed=0;whoSpeaks=null;speaking=false;if(v)path=null}
   function setKey(k,down){if(down){if(!paused){beendeFluchtBlick();if(!keys.has(k)&&["ArrowUp","KeyW","ArrowDown","KeyS","ArrowLeft","ArrowRight","KeyA","KeyD"].includes(k)){heading+=orbitYaw;orbitYaw=0}keys.add(k);if(!["ShiftLeft","ShiftRight"].includes(k))path=null}}else keys.delete(k)}
   function location(){if(pos.z<-49&&pos.x>2.3)return "Inneres Schloss · Kopierkammer";if(pos.z<-43)return "Inneres Schloss · Erbarchiv";if(pos.z<-31)return "Inneres Schloss · Zellhalle";if(!schlossOffen&&pos.z<-26&&Math.abs(pos.x)<5)return "Schlosstür · Tilda am Brunnen hat den Schlüssel";const near=stationList.find(station=>(station.x-pos.x)**2+(station.z-pos.z)**2<12.25);if(near)return near.name;if(pos.z>26)return "Vor dem Tor Oris";if(pos.z>18)return "Tor Oris";if(pos.z<-17)return "Schlosshof";if(pos.x>9&&pos.z<0)return "Bienengarten";if(pos.x<-8&&pos.z<2)return "Pfad des Riesen";if(pos.z>6)return "Markt von Oris";return "Hof der Leukos"}
@@ -1570,12 +1593,22 @@ function createAdventure(THREE,host,events) {
         b.rotation.y=a+Math.PI*.5;wings[0].rotation.z=.5+.4*Math.sin(elapsed*47+i);wings[1].rotation.z=-wings[0].rotation.z}
     }
     ring.scale.setScalar(.98+.12*Math.sin(elapsed*2.8));
-    const viewHeading=heading+orbitYaw;let offset=zoom;for(let d=1.1;d<zoom;d+=.3){if(world.kameraBlockiert(pos.x-Math.sin(viewHeading)*d,1.44+d*.20+pitch*.08,pos.z+Math.cos(viewHeading)*d,.20)){offset=Math.max(1.45,d-.3);break}}
-    camTarget.set(pos.x-Math.sin(viewHeading)*offset,1.44+offset*.20+pitch*.08,pos.z+Math.cos(viewHeading)*offset);
-    const innen=T.MathUtils.smoothstep(-pos.z,29,37);
-    scene.fog.color.lerpColors(hofNebel,archivNebel,innen);scene.fog.density=.0064+innen*.010;
-    himmelLicht.intensity=1.06-innen*.23;skylight.intensity=.37-innen*.20;sun.intensity=2.55-innen*1.55;
-    const lookAhead=Math.min(2.5,Math.max(0,offset-2));look.set(pos.x+Math.sin(viewHeading)*lookAhead,1.55+Math.min(1,Math.max(0,(offset-2)/4.9))*1.18+pitch,pos.z-Math.cos(viewHeading)*lookAhead);
+    const viewHeading=heading+orbitYaw;
+    const sinus=Math.sin(viewHeading),cosinus=Math.cos(viewHeading);
+    const innen=T.MathUtils.smoothstep(-pos.z,29,36);
+    const neigung=T.MathUtils.clamp(pitch,-1.7+innen*.95,2.6-innen*1.55);
+    const steigung=.20+innen*.065+neigung*.015;
+    const wunsch=zoom*(1-innen*.36);
+    const frei=freierAbstand(sinus,cosinus,wunsch,steigung);
+    kameraAbstand=cameraSnap?frei:Math.min(frei,T.MathUtils.damp(kameraAbstand,frei,4.5,dt));
+    camTarget.set(pos.x-sinus*kameraAbstand,1.45+kameraAbstand*steigung,pos.z+cosinus*kameraAbstand);
+    const voraus=1.7+Math.min(1,kameraAbstand/4)*.75;
+    look.set(pos.x+sinus*voraus,1.53+Math.min(1,kameraAbstand/6)*(.88-innen*.45)+neigung,pos.z-cosinus*voraus);
+    scene.fog.color.lerpColors(hofNebel,archivNebel,innen);
+    scene.fog.density=.0064-innen*.0026;
+    himmelLicht.intensity=1.06+innen*.66;
+    skylight.intensity=.37+innen*.44;
+    sun.intensity=2.55-innen*1.2;
     if(whoSpeaks){const root=whoSpeaks.root,face=root.rotation.y;const h=whoSpeaks===macro?2.62:1.58;const offsetRight=innerWidth>760?1.0:0;const portraitDist=whoSpeaks===macro?4.1:3.45;
       camTarget.set(root.position.x+Math.sin(face)*portraitDist, h+.34,root.position.z+Math.cos(face)*portraitDist);
       look.set(root.position.x-Math.cos(face)*offsetRight,h,root.position.z+Math.sin(face)*offsetRight)}
@@ -1585,14 +1618,17 @@ function createAdventure(THREE,host,events) {
       camTarget.set(-9.69+sprung*2.64,2.28-sprung*.21,9.32-sprung*2.07);
       look.set(g.position.x+.055,g.position.y+1.39-sprung*.58,g.position.z);
     }
-    if(cameraSnap){camera.position.copy(camTarget);cameraSnap=false}else camera.position.lerp(camTarget,1-Math.exp(-10*dt));
+    if((whoSpeaks||zeigeFlucht)&&!cameraSnap)camera.position.lerp(camTarget,1-Math.exp(-10*dt));
+    else camera.position.copy(camTarget);
+    cameraSnap=false;
     camera.lookAt(look);camera.updateMatrixWorld();
     cameraFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for(const a of cast){
       const stageAllows=a!==goblin||(stage>=2&&stage<=3)||(stage===4&&swallow>=0&&swallow<1.3);
       actorBounds.center.copy(a.root.position);actorBounds.center.y+=a===macro?1.5:.95;
       actorBounds.radius=a===macro?5.5:3.9;
-      a.root.visible=stageAllows&&cameraFrustum.intersectsSphere(actorBounds);
+      const nahansicht=a===hero&&!whoSpeaks&&!zeigeFlucht&&kameraAbstand<1.20;
+      a.root.visible=!nahansicht&&stageAllows&&cameraFrustum.intersectsSphere(actorBounds);
       a.bodenschatten(a.root.visible,mode==="sparsam"?0:1-innen*.75);
     }
     if(mode!=="sparsam"&&elapsed-lastShadow>(mode==="ultra"?.12:.22)){
@@ -1622,7 +1658,7 @@ function createAdventure(THREE,host,events) {
   cv.addEventListener("pointermove",e=>{if(!pointer||e.pointerId!==pointer.id||paused)return;const angle=(e.clientX-pointer.x)*.006;if(Math.abs(speed)>.15){heading+=angle}else{orbitYaw+=angle}pitch=T.MathUtils.clamp(pitch+(e.clientY-pointer.y)*.024,-3.25,8);pointer.x=e.clientX;pointer.y=e.clientY;path=null});
   cv.addEventListener("wheel",e=>{if(!playing||paused)return;e.preventDefault();zoom=T.MathUtils.clamp(zoom+e.deltaY*.008,2.3,9.4)},{passive:false});cv.addEventListener("lostpointercapture",()=>pointer=null);window.addEventListener("resize",resize);
   cv.addEventListener("webglcontextlost",e=>{e.preventDefault();events.lost()});
-  return {ready:world.ready||Promise.resolve(),start,setPause,setKey,setMission,follow,setSpeaking(value){speaking=!!value},recenter(){orbitYaw=0;pitch=0;zoom=6.9},getTarget,roster,position:()=>({x:pos.x,z:pos.z,heading}),talk(person){whoSpeaks=person?.a||null},stop(){running=false;playing=false;keys.clear();path=null},quality(level){mode=level||"hoch";world.setQuality(mode);renderer.shadowMap.enabled=mode!=="sparsam";const r=mode==="ultra"?4096:2048;if(sun.shadow.mapSize.x!==r){sun.shadow.mapSize.set(r,r);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}renderer.shadowMap.needsUpdate=true;resize()},resize};
+  return {ready:world.ready||Promise.resolve(),start,setPause,setKey,setMission,follow,setSpeaking(value){speaking=!!value},recenter(){orbitYaw=0;pitch=0;zoom=6.9;cameraSnap=true},getTarget,roster,position:()=>({x:pos.x,z:pos.z,heading}),talk(person){whoSpeaks=person?.a||null},stop(){running=false;playing=false;keys.clear();path=null},quality(level){mode=level||"hoch";world.setQuality(mode);renderer.shadowMap.enabled=mode!=="sparsam";const r=mode==="ultra"?4096:2048;if(sun.shadow.mapSize.x!==r){sun.shadow.mapSize.set(r,r);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}renderer.shadowMap.needsUpdate=true;resize()},resize};
 }
 
 // The same campaign remains playable on managed school browsers without WebGL.
@@ -1924,13 +1960,6 @@ function toast(t){el("toast").textContent=t;el("toast").hidden=false;clearTimeou
 const rollennamen={erz:"Erzählerin",tor:"Torwache",granulo:"Granulo",makro:"Makro",bran:"Bran",tilda:"Tilda"};
 const begruessung={A:"gateAgain",C:"granuloAgain",D:"macroAgain",F:"branAgain",G:"tildaAgain"};
 function wissenskennung(s){return s.voiceKey===7?"R":s.code}
-function abwehrPosition(s){
-  const code=wissenskennung(s);
-  const i=abwehrWeg.schritte.findIndex(schritt=>schritt.orte.includes(code));
-  if(code==="R")return "Epilog · Schritt 6 · Das Gedächtnis";
-  if(i>=0)return "Kapitel I · Schritt "+(i+1)+" von 6 · "+abwehrWeg.schritte[i].titel;
-  return ["L","M"].includes(code)?"Abstecher · Wo Abwehrzellen herkommen":code==="Q"?"Kapitel II · Der Kopist":"Kapitel II · Im Zellschloss";
-}
 function aufnahmeFuer(s){
   const eintrag=hoerbeitraege[wissenskennung(s)];
   return eintrag.clip?speechClips[eintrag.clip]:eintrag;
@@ -2025,7 +2054,7 @@ function filmKarte(parent,index,sofort=false,nachFilm=null){
     };
     function beginnen(){
       if(!video.isConnected||video.paused)return;
-      if(!screen||overlay.hidden||document.hidden){video.pause();return}
+      if(!screen||overlay.hidden||document.hidden||video.closest("[hidden]")){video.pause();return}
       if(aktiverFilm!==video){stopFilm();closeVoice();aktiverFilm=video}
       score.setDucked(!video.muted&&video.volume>0);
     }
@@ -2074,13 +2103,27 @@ function abwehrSchaubild(){
     '<li>Die T-Killerzelle kann die befallene Körperzelle zum Absterben bringen. Dort kann das Virus dann keine weiteren Kopien bilden.</li></ol></article></div>'+
     '<p class="merkpfad"><b>Beim nächsten Kontakt</b> Aus manchen aktivierten B- und T-Zellen werden <b>Gedächtniszellen</b>. Beim gleichen Erreger können sie die Abwehr schneller in Gang bringen.</p></section>';
 }
+function abwehrVergleich(){
+  return `<div class="abwehrvergleich">
+    <article><h3>Unspezifische Immunabwehr</h3><small>Angeboren</small>
+    <p>Haut und Schleimhäute schützen von Anfang an. Dringt etwas ein, reagieren Zellen im Gewebe innerhalb von Minuten bis Stunden auf typische Erregermuster oder Schäden.</p>
+    <p><b>Im Spiel</b> ruft die Glocke Hilfe. Granulo und Makro können Eindringlinge aufnehmen, auch wenn sie ihnen zum ersten Mal begegnen.</p></article>
+    <article><h3>Spezifische Immunabwehr</h3><small>Erworben · adaptiv</small>
+    <p>Passende B- und T-Zellen erkennen ein bestimmtes Antigen. Bis sie sich beim ersten Kontakt ausreichend vermehrt haben, vergehen meist einige Tage. Gedächtniszellen ermöglichen später eine schnellere Antwort.</p>
+    <p><b>Im Spiel</b> binden Brans Antikörper an freie Viren. Tilda erkennt infizierte Körperzellen an präsentierten Virusstücken.</p></article></div>
+    <p class="zusammenspiel"><b>So greifen beide ineinander</b><br>Die Botin bringt Erregermaterial zum Lymphknoten. Später erleichtern passende Antikörper einer Fresszelle das Aufräumen. Die angeborene Abwehr bleibt dabei aktiv.</p>`;
+}
+function koerperText(info){
+  return '<div class="artmarke '+info.art+'">'+abwehrArten[info.art]+'</div><h3 class="lerntitel">'+info.titel+'</h3>'+
+    '<p class="vorgang">'+info.vorgang+'</p><div class="folge"><h4>Warum das wichtig ist</h4><p>'+info.folge+'</p></div>';
+}
 function stationBadge(station){
   return '<span class="stationicon" style="--station:'+station.color+'" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+station.path+'"/></svg>'+station.code+'</span>';
 }
 function updateHUD(){
   const step=steps[state.step], station=getStation(state.step);
   el("progress").textContent=step?"Etappe "+(state.step+1)+" von "+steps.length:"Chronik vollständig";
-  if(step)el("progress").textContent+=" · "+abwehrPosition(step);
+  if(step)el("progress").textContent+=" · "+abwehrArten[stationsWissen[wissenskennung(step)].art];
   el("chTitle").textContent=step?chapters[step.ch].title:"Zytos ist sicher";
   el("questStation").hidden=!station;
   el("questStation").innerHTML=station?stationBadge(station)+'<span>Station '+station.code+' · '+station.name+'</span>':"";
@@ -2099,7 +2142,7 @@ function renderFrame(v){if(!active||screen)return;const s=steps[state.step],m=v.
   if(m&&!m.visible&&!tar){const a=Math.atan2(Math.sin(m.bearing),Math.cos(m.bearing));el("location").textContent=v.loc+"　·　Ziel "+(Math.abs(a)>2.45?"hinter dir":a>.35?"rechts":a<-.35?"links":"voraus")+" · "+m.dist+" m"}
 }
 function openPanel(type,kicker,title,body,cls=""){stopFilm();closeVoice();if(!screen)previousFocus=document.activeElement;screen=type;if(game)game.setPause(true);
-  overlay.hidden=false;panel.className="panel "+cls;panel.innerHTML='<button class="close" id="closePanel" aria-label="Schliessen">×</button><div class="kicker">'+kicker+'</div><h2 id="panelTitle" tabindex="-1">'+title+'</h2>'+body;el("closePanel").onclick=closePanel;panel.scrollTop=0;el("panelTitle").focus({preventScroll:true});el("actWrap").hidden=true;el("waytag").hidden=true;
+  overlay.hidden=false;panel.className="panel "+cls;panel.dataset.fenster=type;panel.innerHTML='<button class="close" id="closePanel" aria-label="Schliessen">×</button><div class="kicker">'+kicker+'</div><h2 id="panelTitle" tabindex="-1">'+title+'</h2>'+body;el("closePanel").onclick=closePanel;panel.scrollTop=0;el("panelTitle").focus({preventScroll:true});el("actWrap").hidden=true;el("waytag").hidden=true;
 }
 function closePanel(){stopFilm();closeVoice();screen="";overlay.hidden=true;if(game)game.setPause(false);if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});if(active)document.activeElement?.blur()}
 function button(label,handler,style="secondary",parent){const b=document.createElement("button");b.className=style;b.textContent=label;b.onclick=handler;(parent||el("actions")).append(b);return b}
@@ -2109,7 +2152,7 @@ async function play(){if(opening)return;opening=true;el("play").disabled=true;el
   await new Promise(r=>setTimeout(r,25));
   try{if(!game){el("playLabel").textContent="Schlosshof wird geladen …";const events={frame:renderFrame,position(x,z,heading){Object.assign(state,{x,z,heading});save()},lost(){savePos();openPanel("lost","Grafik pausiert","Spielstand gesichert",'<p>Der Browser hat die 3D-Grafik angehalten. Lade das Spiel neu, um am letzten Speicherpunkt weiterzuspielen.</p><div class="row" id="actions"></div>');button("Spiel neu laden",()=>location.reload(),"primary")}};try{await warmHumanTextures(THREE);game=createAdventure(THREE,el("world"),events)}catch(e){console.warn("3D-Grafik nicht verfügbar",e);game=createKartenreise(el("world"),events)}};
     if(game.ready)await game.ready;el("titleScreen").hidden=true;el("hud").hidden=false;active=true;game.quality(state.gfx);updateHUD();game.start(state);save();setStartedControls();if(!state.intro)beginneAmTor();
-  }catch(e){console.error(e);active=false;if(!game)el("world").replaceChildren();score.setEnabled(false);el("titleScreen").hidden=false;el("hud").hidden=true;el("bootError").hidden=false;el("learnFallback").hidden=false;el("bootError").textContent="Der Browser konnte die Spielansicht nicht öffnen. Öffne die heruntergeladene Datei in einem eigenen Browserfenster. Über «Bilderfilme & Schaubild» erreichst du die Filme und Erklärungen.";el("playLabel").textContent="Erneut versuchen"}finally{opening=false;el("play").disabled=false}}
+  }catch(e){console.error(e);active=false;if(!game)el("world").replaceChildren();score.setEnabled(false);el("titleScreen").hidden=false;el("hud").hidden=true;el("bootError").hidden=false;el("learnFallback").hidden=false;el("bootError").textContent="Der Browser konnte die Spielansicht nicht öffnen. Öffne die heruntergeladene Datei in einem eigenen Browserfenster. Über «Immunabwehr verstehen» erreichst du die Filme und Erklärungen.";el("playLabel").textContent="Erneut versuchen"}finally{opening=false;el("play").disabled=false}}
 const wagenfundHoeren=hoertaste(el("wagenHinweis"),uebergaenge.B,"Fund und Weg zur Glocke anhören");
 const einstiegHoeren=hoertaste(el("introTaste"),speechClips.intro,"Auftrag anhören");
 function beginneAmTor(){
@@ -2141,39 +2184,38 @@ function mission(side=null){
   if(s.puzzle)sigil='<details class="koerper"><summary>Den Schlüssel aus meiner Tasche holen</summary>'+sigil+'</details>';
   const wissen=aufnahmeFuer(s);
   const kennung=wissenskennung(s), filmNr=filmIndex(s);
-  const handlung={
-    B:"Untersuche danach den Wagen und finde heraus, wer sich versteckt.",
-    H:"Stelle danach das Blutgefäss am Regler ein.",
-    D:"Wähle danach Makros Schritte in der richtigen Reihenfolge.",
-    E:"Merk dir danach das Zeichen und nimm die Botschaft mit.",
-    I:"Ordne danach die drei Stationen auf dem Weg der Botin.",
-    J:"Entscheide danach bei jeder Meldung, wer helfen kann.",
-    F:"Wähle danach den Bienenschwarm, der zu deinem Zeichen passt.",
-    K:"Beantworte danach die Fragen in der Siegelwerkstatt.",
-    G:"Prüfe danach die drei Zellen. Welche zeigt das gesuchte Zeichen?",
-    O:"Bringe danach die drei Karten in die richtige Reihenfolge.",
-    P:"Ergänze danach die fehlenden Buchstaben der DNA.",
-    Q:"Triff danach die drei Entscheidungen an der Kopierpresse."
-  }[kennung];
-  const zielname=handlung?"Aufgabe":"Frage";
+  const info=stationsWissen[kennung];
   let solved=false;
-  const schaubild=kennung==="J"?'<details class="ratstafel"><summary>Die zwei Wege im Schaubild ansehen</summary>'+abwehrSchaubild()+'</details>':"";
-
-  openPanel("mission",kennung==="R"?"Rückkehr · "+station.name:(side?"Zunftbesuch ":"Station ")+station.code+" · "+station.name,s.who,
-    '<p class="postenweg" id="postenStart">Schau dir den Film an. Lies die Hinweise oder höre sie dir an. <strong>'+(handlung||"Beantworte danach die Frage unten.")+'</strong></p>'+
-    '<div class="stationfilm" id="stationsfilm"></div><div id="postenWeiter" class="postenweiter"><p id="filmWeiterHinweis" role="status"></p><div class="postenspruenge"><button type="button" id="zuHinweisen">Zu den Hinweisen</button><button type="button" id="zumAuftrag">Zur '+zielname+'</button></div></div>'+
-    '<h3 class="postenteil" id="postenHinweise" tabindex="-1">Hinweise</h3>'+roleHTML+'<p class="figureline">'+(voice?(voice.rolle==="erz"?voice.text:"«"+voice.text+"»"):s.line)+'</p><button type="button" class="sprechknopf" id="replay"></button>'+sigil+
-    '<div class="bruecke"><small class="schrittort">'+abwehrPosition(s)+'</small><strong>'+s.wissen[0]+'</strong><p>'+s.wissen[1]+'</p><button class="sprechknopf" id="wissenTaste" type="button"></button></div>'+
-    schaubild+'<span class="smalltxt stimmenstatus" id="voiceHint" role="status"></span><h3 class="postenteil" id="postenAuftrag" tabindex="-1">Deine '+zielname+'</h3><p class="question">'+s.question+'</p><div id="choices" class="choices"></div><div id="feedback" aria-live="polite"></div><div id="uebergang" class="wegtext" hidden></div><div id="actions" class="row"></div>',role?"dialogue":"");
-  const filmWeiter=el("filmWeiterHinweis");
-  filmKarte(el("stationsfilm"),filmNr,true,()=>{
-    if(!solved)filmWeiter.textContent="Der Film ist zu Ende. Lies oder höre jetzt die Hinweise. "+(handlung||"Beantworte danach die Frage.");
-  });
-  for(const [knopf,ziel] of [["zuHinweisen","postenHinweise"],["zumAuftrag","postenAuftrag"]]){
-    el(knopf).onclick=()=>{
-      const abschnitt=el(ziel);abschnitt.focus({preventScroll:true});abschnitt.scrollIntoView?.({block:"start"});
-    };
+  const schaubild=kennung==="J"?'<details class="ratstafel"><summary>Bran und Tilda im Schaubild vergleichen</summary>'+abwehrSchaubild()+'</details>':"";
+  const abschnitte=[["szene","Szene"],["koerper","Im Körper"],["auftrag","Aufgabe"]];
+  const reitern=abschnitte.map(([id,name],i)=>'<button type="button" id="wahl-'+id+'" aria-controls="sicht-'+id+'" aria-pressed="'+(i===0)+'">'+name+'</button>').join("");
+  const ort=kennung==="R"?"Rückkehr ans Tor":(side?"Freiwillige Station ":"Station ")+station.code+" · "+station.name;
+  openPanel("mission",ort,s.who,
+    '<nav class="stationswahl" aria-label="Stationsbereiche">'+reitern+'</nav>'+
+    '<section class="stationsseite" id="sicht-szene" aria-labelledby="wahl-szene"><p class="szenensatz">'+info.szene+'</p>'+
+    '<div class="stationfilm" id="stationsfilm"></div><details class="dialogText"><summary>Gespräch nachlesen oder anhören</summary>'+
+    '<p class="figureline">'+(voice?(voice.rolle==="erz"?voice.text:"«"+voice.text+"»"):s.line)+'</p><button type="button" class="sprechknopf" id="replay"></button></details>'+
+    '<p id="filmWeiterHinweis" role="status"></p><button class="primary" type="button" id="zuHinweisen">Vorgang im Körper verstehen →</button></section>'+
+    '<section class="stationsseite" id="sicht-koerper" aria-labelledby="wahl-koerper" hidden>'+
+    koerperText(info)+
+    roleHTML+'<button class="sprechknopf" id="wissenTaste" type="button"></button>'+schaubild+
+    '<details class="dialogText"><summary>Unspezifisch und spezifisch vergleichen</summary>'+abwehrVergleich()+'</details>'+
+    '<button class="primary" type="button" id="zumAuftrag">Aufgabe lösen →</button></section>'+
+    '<section class="stationsseite" id="sicht-auftrag" aria-labelledby="wahl-auftrag" hidden>'+
+    '<h3 class="auftragsfrage">'+s.question+'</h3>'+sigil+'<div id="choices" class="choices"></div><div id="feedback" aria-live="polite"></div><div id="uebergang" class="wegtext" hidden></div><div id="actions" class="row"></div></section>'+
+    '<span class="smalltxt stimmenstatus" id="voiceHint" role="status"></span>',"stationenfenster");
+  function waehlen(ziel){
+    stopFilm();closeVoice();
+    for(const [id] of abschnitte){
+      el("sicht-"+id).hidden=id!==ziel;
+      el("wahl-"+id).setAttribute("aria-pressed",String(id===ziel));
+    }
+    panel.scrollTop=0;el("wahl-"+ziel).focus({preventScroll:true});
   }
+  for(const [id] of abschnitte)el("wahl-"+id).onclick=()=>waehlen(id);
+  el("zuHinweisen").onclick=()=>waehlen("koerper");
+  el("zumAuftrag").onclick=()=>waehlen("auftrag");
+  filmKarte(el("stationsfilm"),filmNr,true,()=>{el("filmWeiterHinweis").textContent="Der Film ist zu Ende. Unter «Im Körper» findest du die Erklärung.";});
   if((s.artifact||s.puzzle)&&state.seal!==0){
     const hinweis=document.createElement("p");hinweis.className="smalltxt";
     hinweis.textContent="Dein Schlüssel trägt das Zeichen "+runes[state.seal].name+". Dieses Zeichen brauchst du im Bienengarten.";
@@ -2181,7 +2223,7 @@ function mission(side=null){
   }
   if(role)game.talk(role);
   const fachstimme=rollennamen[wissen.rolle];
-  hoertaste(el("wissenTaste"),wissen,"Erklärung · "+fachstimme,role&&wissen.rolle===voice?.rolle?role:null);
+  hoertaste(el("wissenTaste"),wissen,"Kurzfassung anhören · "+fachstimme,role&&wissen.rolle===voice?.rolle?role:null);
   if(voice){
     hoertaste(el("replay"),voice,(voice.rolle==="erz"?"Geschichte":"Dialog")+" · "+rollennamen[voice.rolle],role);
   }else{el("replay").hidden=true}
@@ -2203,7 +2245,6 @@ function mission(side=null){
   function correct(){
     if(solved)return;
     solved=true;
-    el("postenWeiter").hidden=el("postenStart").hidden=true;
     if(kennung==="B"){
       advance();
       if(steps[state.step]?.code==="H"){
@@ -2278,7 +2319,7 @@ function map(){
     const active=station===current;
     return '<li class="stationline '+(active?'current':'')+'">'+stationBadge(station)+'<span><strong>'+station.name+'</strong><small>'+station.role+(["L","M"].includes(station.code)?(state.side.includes(station.code)?" · Zunft besucht":" · freiwilliger Zunftbesuch"):"")+(active?' · Aktuelles Ziel':'')+'</small></span></li>';
   }).join("");
-  openPanel("map","Schloss Zytos","Karte des Schlossbezirks",'<canvas class="mapcanvas" id="mapCanvas" aria-label="Karte von Tor Oris, Schlosshof und Zellschloss mit Kopierkammer"></canvas><div class="mapkey"><span><i>▲</i> Deine Spielfigur</span><span><b>◯</b> Aktuelles Ziel</span></div><p id="mapHint"></p><div id="actions" class="row"></div><ul class="stationlegend" aria-label="Stationen und Bewohner">'+legend+'</ul>',"wide");
+  openPanel("map","Schloss Zytos","Karte des Schlossbezirks",'<canvas class="mapcanvas" id="mapCanvas" aria-label="Karte von Tor Oris, Schlosshof und Zellschloss mit Kopierkammer"></canvas><div class="mapkey"><span><i>▲</i> Deine Spielfigur</span><span><b>◯</b> Aktuelles Ziel</span></div><p id="mapHint"></p><div id="actions" class="row"></div><details class="lernregal"><summary>Alle Stationen und Bewohner</summary><ul class="stationlegend" aria-label="Stationen und Bewohner">'+legend+'</ul></details>',"wide");
   drawMap();
   if(step){
     el("mapHint").textContent="Station "+current.code+" · "+step.hint;
@@ -2302,23 +2343,24 @@ function journal(){const entdeckt=fertigeKapitel(),count=entdeckt.length;
   if(state.done.includes(14))funde.push("Ein violetter Druckbogen vom Kopisten – ein Virus nutzt die Zelle, um Kopien seiner eigenen Anleitung herzustellen.");
   if(state.done.includes(13))funde.push("Zellplan aus dem Erbarchiv – der Zellkern enthält den grössten Teil der DNA.");
   const tasche=funde.length?'<details class="koerper"><summary>In meiner Botentasche · '+funde.length+' Funde</summary><ul>'+funde.map(f=>'<li>'+f+'</li>').join("")+'</ul></details>':"";
-  const records=entdeckt.map(c=>'<article class="entry"><div class="kicker">'+c.term+'</div><h3>'+c.pair+'</h3><p>'+c.entry+'</p></article>').join("");
+  const records=entdeckt.map(c=>'<details class="entry"><summary>'+c.term+'</summary><h3>'+c.pair+'</h3><p>'+c.entry+'</p></details>').join("");
   openPanel("journal","Feldchronik · "+count+" von "+chapters.length+" Einträgen","Das Immunsystem von Zytos",tasche+(count?'<div class="entries">'+records+'</div>':'<p>Nach der Untersuchung des Marktwagens erscheint hier dein erster Eintrag.</p>')+'<label for="note">Mein Transfer in den Pflegealltag</label><p class="smalltxt">Eine Bewohnerin fragt: «Was merkt sich mein Körper nach einer Impfung?» Erkläre es in deinen eigenen Worten.</p><textarea id="note" class="note" maxlength="3000" placeholder="Meine Erklärung …"></textarea><div id="actions" class="row"></div><p id="copyStatus" class="smalltxt" role="status"></p>',"wide");
   el("note").value=state.note;el("note").oninput=e=>{state.note=e.target.value;save()};
   button("Weiter erkunden",closePanel,"primary");button("Für OneNote kopieren",async()=>{const txt=["Schloss Zytos – Meine Chronik",...entdeckt.map(c=>c.term+"\n"+c.entry),"Meine Erklärung\n"+state.note].join("\n\n");let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch{const t=document.createElement("textarea");t.value=txt;panel.append(t);t.select();try{ok=document.execCommand("copy")}catch{}if(ok)t.remove();else{t.className="note";t.setAttribute("aria-label","Chronik zum manuellen Kopieren")}}el("copyStatus").textContent=ok?"Chronik kopiert. Du kannst sie in OneNote einfügen.":"Der Text ist markiert. Kopiere ihn mit Strg+C oder ⌘C."})}
 function ending(){openPanel("ending","Alle "+steps.length+" Etappen abgeschlossen","Zytos ist sicher.",'<p>Die violette Presse im Zellschloss steht still. Die Nachbarhäuser sind geschützt. Wochen später hörst du am Tor das vertraute Knarren eines Wagens. Diesmal erkennt die Wache das Zeichen sofort.</p><p>Die Torwache legt dir ein Stück vom warmen Marktbrot in die Hand. «Beim ersten Mal waren es nur Gerüchte. Jetzt wissen wir, worauf wir achten müssen.»</p><div class="sigil"><strong>✧</strong><span>Deine Chronik verbindet die Begegnungen mit den Fachbegriffen. Markschmiede und Wachschule vor dem Tor kannst du auch jetzt noch besuchen.</span></div><div id="actions" class="row"></div>');button("Meine Chronik öffnen",journal,"primary");button("Die Abwehr im Schaubild ansehen",()=>abwehrLernen());button("Frei weiterlaufen",closePanel)}
 function abwehrLernen(introStarten=false,auftaktStarten=false){
   openPanel("lernen","Bilderfilme &amp; Schaubild","Wie wehrt sich dein Körper?",
-    '<p>Jeder Ort erzählt ein Stück der Geschichte. Wähle eine Station, um zu sehen, wer dort hilft und wie es danach weitergeht.</p>'+
-    '<label for="filmWahl">Bilderfilm wählen</label><select class="hoerwahl" id="filmWahl"></select><div class="medienfilm" id="medienfilm"></div>'+
+    abwehrVergleich()+
+    '<details class="lernregal" id="filmRegal"'+(auftaktStarten?' open':'')+'><summary>Stationswissen und Filme nachschlagen</summary>'+
+    '<label for="filmWahl">Station wählen</label><select class="hoerwahl" id="filmWahl"></select><div class="medienfilm" id="medienfilm"></div><div id="nachschlageText"></div></details>'+
     '<details class="ratstafel"><summary>Wer hilft wem? Das Schaubild öffnen</summary>'+abwehrSchaubild()+'</details>'+
-    '<h3 class="hoerkapitel">Die sechs Schritte zum Anhören</h3>'+
-    '<button type="button" id="ganzerWeg" class="sprechknopf"></button><ol class="abwehrfolge" id="abwehrfolge"></ol>'+
+    '<details class="lernregal"><summary>Die sechs Schritte der Abwehr anhören</summary>'+
+    '<button type="button" id="ganzerWeg" class="sprechknopf"></button><ol class="abwehrfolge" id="abwehrfolge"></ol></details>'+
     '<p id="voiceHint" class="smalltxt stimmenstatus" role="status"></p>'+
     '<details class="koerper" id="hoerPosten"><summary>Einführung und Stationen nachhören</summary><label for="hoerWahl">Ort und Thema wählen</label><select id="hoerWahl" class="hoerwahl"></select>'+
     '<article id="hoerBeitrag" class="bruecke" aria-live="polite"></article></details>'+
     '<details class="koerper"><summary>Die Fachbegriffe nachlesen</summary>'+abwehrUebersicht()+'</details>'+
-    '<details class="koerper"><summary>Kannst du die beiden Fälle unterscheiden?</summary><div id="transferMini"></div></details><div id="actions" class="row"></div>',"wide");
+    '<details class="koerper"><summary>Wissen prüfen · vier kurze Fälle</summary><div id="transferMini"></div></details><div id="actions" class="row"></div>',"wide");
   const filmWahl=el("filmWahl");
   filmDaten.forEach((film,i)=>{
     const opt=document.createElement("option");opt.value=String(i);
@@ -2328,8 +2370,15 @@ function abwehrLernen(introStarten=false,auftaktStarten=false){
   });
   const aktuelleStation=auftaktStarten||!active?"A":steps[state.step]?wissenskennung(steps[state.step]):"R";
   const aktuellerFilm=filmDaten.findIndex(film=>film.station===aktuelleStation);
-  filmWahl.selectedIndex=aktuellerFilm;filmKarte(el("medienfilm"),aktuellerFilm);
-  filmWahl.onchange=()=>filmKarte(el("medienfilm"),filmWahl.selectedIndex,true);
+  filmWahl.selectedIndex=aktuellerFilm;
+  function stationNachschlagen(abspielen){
+    const i=filmWahl.selectedIndex;
+    el("nachschlageText").innerHTML=koerperText(stationsWissen[filmDaten[i].station]);
+    filmKarte(el("medienfilm"),i,abspielen);
+  }
+  stationNachschlagen(false);
+  filmWahl.onchange=()=>stationNachschlagen(true);
+  el("filmRegal").ontoggle=()=>{if(!el("filmRegal").open)stopFilm()};
   const liste=el("abwehrfolge");
   let aktuell=-1;
   function markieren(index){
@@ -2372,6 +2421,8 @@ function abwehrLernen(introStarten=false,auftaktStarten=false){
   auswaehlen(introStarten);
   const mini=el("transferMini");
   const faelle=[
+    ["Eine kleine Hautverletzung wird warm und rot. Im Gewebe locken Botenstoffe Fresszellen an. Welcher Abwehrweg reagiert hier zuerst?","Unspezifische Immunabwehr","Spezifische Immunabwehr",0,"Die schnelle Entzündungsreaktion gehört zur angeborenen Abwehr. Sie setzt schon beim ersten Kontakt ein.","Denke an die Alarmglocke. Fresszellen können auf typische Erregermuster reagieren, sobald sie ins Gewebe gerufen werden."],
+    ["Bei erneutem Kontakt reagieren passende Gedächtniszellen rascher. Zu welchem Abwehrweg gehören sie?","Unspezifische Immunabwehr","Spezifische Immunabwehr",1,"B- und T-Gedächtniszellen gehören zur erworbenen Abwehr. Sie erkennen passende Antigene wieder.","Die Schleimhaut schützt auch beim ersten Kontakt. Welche Abwehr lernt bei der ersten Begegnung dazu?"],
     ["Ein Virus schwimmt frei zwischen Körperzellen. Was kann direkt daran binden?","Passende Antikörper","Eine zytotoxische T-Zelle",0,"Antikörper binden an passende Antigene auf dem freien Virus.","Tilda kontrolliert Zeichen auf Körperzellen. Hier ist das Virus noch frei."],
     ["Eine Körperzelle zeigt einen Virusbestandteil. Wer kann ihr Absterben auslösen?","Eine Plasmazelle","Eine passende zytotoxische T-Zelle",1,"Die T-Zelle erkennt die veränderte Körperzelle. Plasmazellen geben Antikörper ab.","Eine Plasmazelle bildet Antikörper. Wer überprüft die Zeichen auf der Oberfläche der infizierten Zelle?"]
   ];
@@ -2379,7 +2430,7 @@ function abwehrLernen(introStarten=false,auftaktStarten=false){
     const f=faelle[i];mini.innerHTML='<p>'+f[0]+'</p><div class="antwortwahl"></div><p role="status"></p>';const actions=mini.querySelector(".antwortwahl"),meldung=mini.querySelector('[role="status"]');
     [f[1],f[2]].forEach((wort,j)=>button(wort,()=>{
       meldung.textContent=j===f[3]?f[4]:f[5];
-      if(j===f[3]){for(const b of actions.children)b.disabled=true;if(i===0)button("Zweiter Fall",()=>zeigeFall(1),"secondary",actions)}
+      if(j===f[3]){for(const b of actions.children)b.disabled=true;if(i+1<faelle.length)button("Nächster Fall",()=>zeigeFall(i+1),"secondary",actions);else button("Fälle wiederholen",()=>zeigeFall(0),"secondary",actions)}
     },"",actions));
   }
   zeigeFall(0);
@@ -2392,7 +2443,7 @@ el("mapBtn").onclick=map;el("menuBtn").onclick=menu;el("journalBtn").onclick=jou
 for(const btn of document.querySelectorAll("[data-key]")){btn.addEventListener("pointerdown",e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);game?.setKey(btn.dataset.key,true)});btn.addEventListener("lostpointercapture",()=>game?.setKey(btn.dataset.key,false))}
 const movement=["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyW","KeyA","KeyS","KeyD","ShiftLeft","ShiftRight"];
 window.addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;
-  if(screen){if(e.code==="Escape"){e.preventDefault();closePanel();return}if(e.code==="Tab"){const list=[...panel.querySelectorAll('button:not([disabled]),textarea,input,select,summary,video[controls]')];if(list.length){if(e.shiftKey&&(document.activeElement===list[0]||document.activeElement===el("panelTitle"))){e.preventDefault();list.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===list.at(-1)){e.preventDefault();list[0].focus()}}}
+  if(screen){if(e.code==="Escape"){e.preventDefault();closePanel();return}if(e.code==="Tab"){const list=[...panel.querySelectorAll('button:not([disabled]),textarea,input,select,summary,video[controls]')].filter(n=>n.getClientRects().length);if(list.length){if(e.shiftKey&&(document.activeElement===list[0]||document.activeElement===el("panelTitle"))){e.preventDefault();list.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===list.at(-1)){e.preventDefault();list[0].focus()}}}
     if(!e.repeat&&((screen==="map"&&e.code==="KeyM")||(screen==="journal"&&e.code==="KeyJ"&&document.activeElement?.tagName!=="TEXTAREA"))){e.preventDefault();closePanel()}return}
   if(!active)return;if(movement.includes(e.code)){e.preventDefault();game.setKey(e.code,true);return}if(e.repeat)return;if(e.code==="KeyC"){game.recenter();return}
   if(["KeyE","Enter","KeyM","KeyJ","Escape"].includes(e.code)){if(e.code==="Enter"&&document.activeElement?.tagName==="BUTTON")return;e.preventDefault();if(e.code==="KeyE"||e.code==="Enter")interact();if(e.code==="KeyM")map();if(e.code==="KeyJ")journal();if(e.code==="Escape")menu()}

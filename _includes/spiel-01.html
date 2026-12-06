@@ -69,6 +69,38 @@
 .panel .postenteil{margin:1.15rem 0 .35rem;scroll-margin-top:1rem;color:var(--gold);font:650 1rem/1.35 var(--sans)}
 .postenteil:focus{outline:none}
 .gefaessbild{position:relative;overflow:hidden;border-radius:7px}.gefaessbild img,.gefaessbild canvas{display:block;width:100%;height:auto}.gefaessbild canvas{position:absolute;inset:0}.gefaessbild canvas[hidden]{display:none}.werkbild:has(.gefaessbild){border:0;padding:0;background:none}
+/* Stationsbuch: nur der gewählte Inhalt steht im Lesebereich. */
+.panel[data-fenster] {border-radius:12px;background:linear-gradient(145deg,#203933,#132927 65%);scrollbar-color:#73867a #162925}
+.panel .close {width:38px;height:38px;z-index:3}
+.panel.stationenfenster {width:min(680px,100%);padding:clamp(18px,3.4vw,32px);max-height:90dvh;overscroll-behavior:contain}
+.stationenfenster h2 {font-size:clamp(25px,4.4vw,38px);margin:.25rem 42px .8rem 0;line-height:1.12}
+.stationswahl {display:flex;gap:3px;position:sticky;top:0;z-index:2;border:1px solid #859a83;border-radius:8px;padding:3px;background:#122623}
+.stationswahl button {flex:1;min-width:0;min-height:42px;padding:6px 2px;border:0;border-radius:5px;background:transparent;color:#e8f0e9;font:650 clamp(.84rem,2.8vw,.98rem) var(--sans)}
+.stationswahl button[aria-pressed=true] {background:#eed49a;color:#172a26}
+.stationswahl button:focus-visible,.panel summary:focus-visible {outline:2px solid #a2dfd2;outline-offset:-2px}
+.stationsseite {padding:.7rem 0 0}.stationsseite[hidden] {display:none}
+.stationsseite p,.panel .vorgang,.panel .szenensatz,.panel .folge p,.abwehrvergleich p {font-size:1rem;line-height:1.55}
+.stationsseite .primary {margin-top:.65rem;min-height:42px}
+.panel .auftragsfrage,.panel .lerntitel {font:600 clamp(22px,3.3vw,29px)/1.2 var(--serif);margin:.5rem 0 .9rem;color:#fff2d2}
+.artmarke {display:inline-block;font:650 .83rem/1.35 var(--sans);padding:.24rem .55rem;margin:.35rem 0;color:#c1eee3;background:#294940;border-inline-start:3px solid #8ed1bb}
+.artmarke.spezifisch {color:#e8d9ff;background:#423a50;border-color:#c5a7e2}
+.artmarke.verbindung {color:#ffe1a4;background:#433e2f;border-color:#e4bd73}
+.artmarke.zelle,.artmarke.ursprung {color:#d6e6f1;background:#2d4146;border-color:#a8cfe4}
+.folge,.zusammenspiel {padding:.65rem .85rem;border-inline-start:3px solid #96c6b7;background:#f2f4d80a}
+.folge h4 {font:650 .94rem var(--sans);margin:0;color:#d8e7db}.folge p {margin:.22rem 0}
+.panel details.dialogText,.panel details.lernregal,.panel[data-fenster=lernen]>.koerper,.panel[data-fenster=lernen]>.ratstafel {border:0;border-top:1px solid #536653;border-radius:0;background:transparent;padding:.55rem 0;margin:.4rem 0}
+.panel summary {cursor:pointer;line-height:1.5;color:var(--gold);font-weight:600}
+.panel .stimmenstatus:empty,.panel #filmWeiterHinweis:empty {display:none}
+.stationsseite .filmkarte video {max-height:min(30dvh,255px);border:1px solid #526354}
+.abwehrvergleich {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:.7rem 0}
+.abwehrvergleich article {padding:14px;background:#203c36;border-top:3px solid #9bc4b3;border-radius:4px}
+.abwehrvergleich article+article {background:#333340;border-color:#c3a9df}
+.abwehrvergleich h3 {font:600 1.28rem/1.2 var(--serif);margin:0}
+.abwehrvergleich small {display:block;margin:.35rem 0;color:#e1decb}
+.panel .entry summary {font-size:1rem;color:var(--paper)}
+.panel .entry {align-self:start}.panel .choice {min-height:44px}.panel .lernregal label{display:block;margin-top:12px}
+@media(max-width:570px){.abwehrvergleich{grid-template-columns:1fr}.panel.stationenfenster{max-height:94dvh;padding:15px}.stationsseite .filmkarte video{max-height:24dvh}.stationsseite p,.abwehrvergleich p{font-size:.95rem}}
+@media(max-height:490px){#overlay{padding:5px}.panel.stationenfenster{max-height:97dvh;padding:10px 18px}.stationswahl{position:static}.stationsseite .filmkarte video{max-height:38dvh}}
 </style></head>
 <body>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
@@ -81,9 +113,9 @@
 <div id="world"></div>
 <main id="titleScreen">
 <div class="brand"><svg class="icon brandIcon" style="width:42px;height:46px"><use href="#icon-crest"/></svg><div>FaGe · Spielwelten<small>Handlungskompetenz E1</small></div></div>
-<div class="coverCopy"><div class="eyebrow bookrule">Ein Märchen über die Immunabwehr</div><h1>Schloss<span>Zytos</span></h1><p id="coverLead">Vor Tor Oris fährt ein Wagen an dir vorbei. Unter der Plane flüstert jemand. Verfolge die Spur durch den Hof. Hinter den Schlosstüren druckt jemand heimlich fremde Baupläne.</p><div class="playActions"><button id="play" type="button" class="primary"><svg class="icon"><use href="#icon-play"/></svg><span id="playLabel">Abenteuer beginnen</span></button><button id="titleHelp" class="secondary">Steuerung</button><button id="titleAudio" class="secondary">Bilderfilme &amp; Schaubild</button></div><p id="bootError" hidden role="alert"></p><button class="secondary" id="learnFallback" type="button" hidden>Immunabwehr ohne 3D erkunden</button></div>
+<div class="coverCopy"><div class="eyebrow bookrule">Ein Märchen über die Immunabwehr</div><h1>Schloss<span>Zytos</span></h1><p id="coverLead">Vor Tor Oris fährt ein Wagen an dir vorbei. Unter der Plane flüstert jemand. Verfolge die Spur durch den Hof. Hinter den Schlosstüren druckt jemand heimlich fremde Baupläne.</p><div class="playActions"><button id="play" type="button" class="primary"><svg class="icon"><use href="#icon-play"/></svg><span id="playLabel">Abenteuer beginnen</span></button><button id="titleHelp" class="secondary">Steuerung</button><button id="titleAudio" class="secondary">Immunabwehr verstehen</button></div><p id="bootError" hidden role="alert"></p><button class="secondary" id="learnFallback" type="button" hidden>Immunabwehr ohne 3D erkunden</button></div>
 <div class="coverFoot"><span>Nach «Der Angriff auf Zytos» von D. Jufer</span><span><svg class="icon"><use href="#icon-compass"/></svg> 3D-Erkundung · Zwei Spielbereiche</span></div></main>
-<div id="hud" hidden><div class="questbox"><div class="kicker" id="progress"></div><h2 id="chTitle"></h2><div id="questStation" class="queststation"></div><p id="objective"></p><button type="button" class="hudstimme" id="introTaste" hidden></button> <button type="button" class="hudstimme" id="auftaktFilm" hidden>▶ Auftaktfilm</button><button type="button" class="hudstimme" id="wagenHinweis" hidden></button><span id="hudTonhinweis" class="smalltxt" role="status"></span></div><div class="topright"><button class="hudbtn" id="learnBtn" aria-label="Bilderfilme und Schaubild zur Immunabwehr"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-4 8-8 11-4-3-8-6-8-11V5zM8 11h8m-4-4v8"/></svg><span>Filme &amp; Schaubild</span><span class="kurzlabel">Filme &amp; Bild</span></button><button class="hudbtn" id="mapBtn" aria-label="Karte öffnen (M)"><svg class="icon"><use href="#icon-map"/></svg><span>Karte</span></button><button class="hudbtn" id="journalBtn" aria-label="Chronik öffnen (J)"><svg class="icon"><use href="#icon-book"/></svg><span>Chronik</span></button><button class="hudbtn" id="menuBtn" aria-label="Spielmenü (Esc)"><svg class="icon"><use href="#icon-menu"/></svg></button></div>
+<div id="hud" hidden><div class="questbox"><div class="kicker" id="progress"></div><h2 id="chTitle"></h2><div id="questStation" class="queststation"></div><p id="objective"></p><button type="button" class="hudstimme" id="introTaste" hidden></button> <button type="button" class="hudstimme" id="auftaktFilm" hidden>▶ Auftaktfilm</button><button type="button" class="hudstimme" id="wagenHinweis" hidden></button><span id="hudTonhinweis" class="smalltxt" role="status"></span></div><div class="topright"><button class="hudbtn" id="learnBtn" aria-label="Immunabwehr verstehen: Vergleich, Stationswissen und Filme"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-4 8-8 11-4-3-8-6-8-11V5zM8 11h8m-4-4v8"/></svg><span>Filme &amp; Schaubild</span><span class="kurzlabel">Filme &amp; Bild</span></button><button class="hudbtn" id="mapBtn" aria-label="Karte öffnen (M)"><svg class="icon"><use href="#icon-map"/></svg><span>Karte</span></button><button class="hudbtn" id="journalBtn" aria-label="Chronik öffnen (J)"><svg class="icon"><use href="#icon-book"/></svg><span>Chronik</span></button><button class="hudbtn" id="menuBtn" aria-label="Spielmenü (Esc)"><svg class="icon"><use href="#icon-menu"/></svg></button></div>
 <div id="waytag" class="waytag" hidden><span id="wayname"></span><i></i></div><div class="action-wrap" id="actWrap" hidden><button id="actBtn"><kbd>E</kbd><span id="actName"></span></button></div><div class="where"><b>◇</b>　<span id="location">Vor dem Tor</span></div><div class="keys"><kbd>↑↓</kbd> Gehen　<kbd>←→</kbd> Drehen　<kbd>E</kbd> Handeln</div><div class="touchpad" aria-label="Bewegung"><button class="up" data-key="ArrowUp" aria-label="Vorwärts">▲</button><button class="left" data-key="ArrowLeft" aria-label="Links drehen">◀</button><button data-key="ArrowDown" aria-label="Rückwärts">▼</button><button data-key="ArrowRight" aria-label="Rechts drehen">▶</button></div><div class="toast" id="toast" hidden role="status"></div></div>
 <div id="overlay" hidden><section id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle"></section></div><noscript>Zum Spielen JavaScript im Browser aktivieren.</noscript>
 <script>

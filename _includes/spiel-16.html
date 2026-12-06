@@ -445,7 +445,8 @@ function verfeinereInnenwelt({THREE, shapes, materials, canvasMap, draw, box, cy
       const x=side*(2.75+f*.99);
       for(const face of [-1,1]){
         const z=-43.07+face*.149;
-        box(x,1.96,z,.82,3.05,.05,patina,"metal");
+        // Only the heraldic panel beside the arch is filled. The other bays are open tracery.
+        if(f===0)box(x,1.80,z,.76,1.64,.05,patina,"metal");
         for(const ee of [-1,1]) {
           rod(x+ee*.32,.52,z+face*.04,x+ee*.32,2.79,z+face*.04,.028,brass,"metal");
           rod(x+ee*.32,2.79,z+face*.04,x,3.27,z+face*.04,.028,brass,"metal");
@@ -462,6 +463,15 @@ function verfeinereInnenwelt({THREE, shapes, materials, canvasMap, draw, box, cy
     draw("hoop","metal",gold,-2.75,1.39,-42.847,rx,ry,.24);
   }
 
+  // Inlaid paths lead beyond the red carpet to the archive and the offset printing press.
+  const mosaik=(x,z,farbe,richtung=0)=>{
+    box(x,.155,z,.23,.018,.23,brass,"metal",0,Math.PI/4+richtung);
+    box(x,.168,z,.158,.012,.158,farbe,"dressed",0,Math.PI/4+richtung);
+  };
+  for(let i=0;i<7;i++){
+    for(const seite of [-1,1])mosaik(seite*.69,-43.66-i*.69,0x60a89b);
+  }
+  for(let i=0;i<6;i++)mosaik(.93+i*.52,-48.29-i*.46,0xb77caa);
   // Both manuscripts have curved leaves, a sewn gutter and a separate bound cover.
   function pageHeight(x,z) {
     const across=2*Math.abs(x);
@@ -1361,7 +1371,7 @@ function buildWorld(THREE, scene) {
       const xxw=side*7.76;
       box(xxw,3.76,zz-1.9,.12,2.98,1.48,0x263c44,"metal");
       for(let q=0;q<6;q++)for(let t=0;t<3;t++)
-        box(xxw-side*.09,2.53+q*.47,zz-2.37+t*.46,.08,.424,.411,[0x48b9ad,0xdfaa5c,0x477e9d,0xbe747e][(q+t+bay)%4],"glass");
+        box(xxw-side*.09,2.53+q*.47,zz-2.37+t*.46,.08,.424,.411,[0x8edbc9,0xf5d29a,0x80adca,0xc598a2][(q+t+bay)%4],"lit");
       if(bay<4){
         for(let j=0;j<4;j++)box(side*(4.5+j*.39),.145,zz-1.1+j*.26,.44,.025,.67,[0xa4b9ab,0xa9bfc1,0xc4aa8a,0x9dbab1][j],"dressed",0,.34);
       }
@@ -1370,8 +1380,16 @@ function buildWorld(THREE, scene) {
   }
   // Kernel boundary: a bronze, open screen. The opening also marks the change of scale.
   for(const side of [-1,1]){
-    box(side*4.93,2.02,-43.07,5.86,4.04,.21,inkStone,"metal");solid(side*4.93,-43.07,5.86,.21);
-    for(let j=0;j<6;j++){const xx=side*(2.26+j*.99);box(xx,2.04,-42.90,.11,3.68,.16,gilt,"metal");}
+    // A low stone base and an open bronze screen keep the archive visible across the nave.
+    box(side*4.93,.43,-43.07,5.86,.86,.32,ivoryStone,"dressed");
+    box(side*4.93,.92,-43.07,5.86,.10,.38,gilt,"metal");
+    box(side*4.93,3.47,-43.07,5.86,.13,.19,gilt,"metal");
+    solid(side*4.93,-43.07,5.86,.32);
+    for(let j=0;j<6;j++){
+      const xx=side*(2.26+j*.99);
+      box(xx,2.16,-43.07,.09,2.55,.12,gilt,"metal");
+      draw("orb","lit",0xd6b46c,xx,3.58,-43.07,.075,.105,.075);
+    }
   }
   gateway(0,-43.07,4.13,4.03,.44);
   inschrift(0,4.82,-42.67,3.37,.55,"KERNPFORTE");
@@ -1421,7 +1439,7 @@ function buildWorld(THREE, scene) {
       r.position.copy(from).lerp(to,.5);r.scale.y=dir.length();r.quaternion.setFromUnitVectors(worldUp,dir.normalize());helix.add(r);
     }
   }
-  const goldLight=new THREE.PointLight(0xffc581,48,17,2), archiveLight=new THREE.PointLight(0x83e7e3,52,17,2);
+  const goldLight=new THREE.PointLight(0xffdaaa,68,19,2), archiveLight=new THREE.PointLight(0xb6e5e3,70,19,2);
   goldLight.position.set(0,4.8,-37);archiveLight.position.set(-1,4.1,-49);world.add(goldLight,archiveLight);
   // The dark press and its own violet sheets remain visually separate from the golden DNA model.
   const druckX=4.25,druckZ=-53.4;
@@ -2269,12 +2287,13 @@ function buildWorld(THREE, scene) {
     kopist.visible=blaetter.visible=tintenlicht.visible=offen&&kapitel!=="beendet";
     druckSchild.visible=offen;
     if(!kopist.visible)presse.position.y=1.65;
-    archiveLight.color.setHex(kapitel==="beendet"?0xffd89c:0x83e7e3);
+    archiveLight.color.setHex(kapitel==="beendet"?0xffd89c:0xb6e5e3);
   }
   setStage(0);
   update(0,0);
   function kameraBlockiert(x,y,z,radius){
     if(blocked(x,z,radius))return true;
+    if(fallgitter.visible&&Math.abs(z-fallgitter.position.z)<.14+radius&&Math.abs(x)<3.08+radius&&y>fallgitter.position.y+.13-radius)return true;
     // A player can walk below the bell and the eaves, but the camera sits higher.
     if(y>2.09&&y<3.59&&Math.hypot(x-bellX,z-bellZ)<.86+radius)return true;
     const dx=Math.abs(x-wachX),dz=Math.abs(z-wachZ);
@@ -2284,7 +2303,11 @@ function buildWorld(THREE, scene) {
     }
     return false;
   }
-  return {blocked,update,setStage,ready:Promise.all(ready),kameraBlockiert,setQuality(level){wachLicht.visible=level!=="sparsam"}};
+  function synchronisiereTor(){
+    fallgitter.position.y=schlossOffen?7.1:0;
+    fallgitter.visible=!schlossOffen;
+  }
+  return {blocked,update,setStage,synchronisiereTor,ready:Promise.all(ready),kameraBlockiert,setQuality(level){wachLicht.visible=level!=="sparsam"}};
 }
 
 /* Fictional humans: MakeHuman system data and CharacterCreator output, CC0-1.0;

@@ -1753,6 +1753,125 @@ function getSteps(seal,route=zytosRoute){
   });
 }
 
+// Der Rückweg zum Tor hat den eigenen Schlüssel R. Jeder Eintrag beschreibt eine Begegnung.
+const abwehrArten = {
+  angeboren: "Unspezifische Immunabwehr · angeboren",
+  spezifisch: "Spezifische Immunabwehr · erworben",
+  verbindung: "Wie beide Abwehrsysteme zusammenarbeiten",
+  zelle: "Blick in die Körperzelle",
+  ursprung: "Entstehung der Abwehrzellen"
+};
+const stationsWissen = {
+  A: {
+    art:"angeboren", titel:"Der Schutz beginnt schon am Eingang.",
+    szene:"Die Torwache bleibt an der Mauer. Durch das offene Tor kommen Menschen, Waren und manchmal auch ungebetene Gäste.",
+    vorgang:"Die Mauer steht für die Haut, das Tor für den Mund. Die Mundschleimhaut bildet eine Barriere. Speichel spült Teilchen fort und enthält Stoffe, die bestimmte Erreger hemmen. Dieser Schutz besteht schon vor dem ersten Kontakt.",
+    folge:"Viele Erreger erreichen das Gewebe gar nicht. Deshalb braucht der Körper an dieser Stelle noch keinen Antikörper, der genau zu einem bestimmten Virus passt."
+  },
+  B: {
+    art:"angeboren", titel:"Ein Erreger hat die erste Barriere überwunden.",
+    szene:"Am Wagen findest du Mehlspuren und hörst ein Flüstern. Untersuche die Ladung, um herauszufinden, wer sich versteckt.",
+    vorgang:"Der blinde Passagier steht für ein Virus. Haut und Schleimhäute halten viele Erreger auf. Gelangt ein Virus dennoch ins Gewebe, kann es auf empfängliche Körperzellen treffen. Für seine Vermehrung braucht es eine solche Zelle.",
+    folge:"Jetzt spielt sich die Abwehr hinter der Barriere ab. Zellen im Gewebe können den Eindringling oder die Schäden an Zellen bemerken und Hilfe rufen."
+  },
+  H: {
+    art:"angeboren", titel:"Ein örtlicher Alarm öffnet den Weg für Hilfe.",
+    szene:"Die Glocke alarmiert den Hof. Am Gefässmodell untersuchst du, was sich am Ort des Alarms verändert.",
+    vorgang:"Im Gewebe geben Zellen Botenstoffe ab. Kleine Blutgefässe erweitern sich. Es fliesst mehr Blut durch das betroffene Gebiet. Weitere Signale helfen Abwehrzellen, an der Gefässwand anzuhalten und ins Gewebe auszutreten.",
+    folge:"Mehr Blut erklärt Rötung und Wärme. Tritt zusätzlich Flüssigkeit ins Gewebe, kann es anschwellen. Das sind mögliche Zeichen einer Entzündung, wie du sie etwa am Rand einer Wunde beobachten kannst."
+  },
+  C: {
+    art:"angeboren", titel:"Die erste Verstärkung ist schon einsatzbereit.",
+    szene:"Granulo bleibt bei den Marktleuten und schickt dich zu Makro. Beide können Eindringlinge aufnehmen.",
+    vorgang:"Granulo steht für einen neutrophilen Granulozyten, eine Art weisses Blutkörperchen. Solche Zellen verlassen die Blutbahn und folgen chemischen Signalen zum Entzündungsort. Sie erkennen häufige Merkmale von Erregern und können diese umschliessen und abbauen.",
+    folge:"Die Reaktion beginnt rasch, auch beim ersten Kontakt. «Unspezifisch» bedeutet hier, dass diese Zellen gemeinsame Muster verschiedener Erreger erkennen."
+  },
+  D: {
+    art:"verbindung", titel:"Makro beseitigt einen Eindringling und zeigt eine Spur.",
+    szene:"Der Riese umschliesst den Goblin. Achte auf den Unterschied zwischen dem ganzen Eindringling und dem kleinen Stück, das anschliessend sichtbar bleibt.",
+    vorgang:"Ein Makrophage umschliesst einen Erreger und schliesst ihn in einem Bläschen ein. Dort wird er abgebaut. Die Aufnahme heisst Phagozytose und gehört zur angeborenen Abwehr. Der Makrophage kann ein Bruchstück an seiner Oberfläche präsentieren.",
+    folge:"So kann eine passende T-Helferzelle einen Hinweis auf den Erreger erkennen. Im nächsten Abschnitt lernst du eine weitere Zelle kennen, die solche Hinweise zum Lymphknoten bringt."
+  },
+  E: {
+    art:"verbindung", titel:"Am Erkennungszeichen lässt sich ein Ziel unterscheiden.",
+    szene:"Hebe den Schlüssel auf und merke dir seine Gravur. Dieses Zeichen taucht später bei Brans Bienenschwarm wieder auf.",
+    vorgang:"Die Gravur steht für ein Antigen, also ein Merkmal, das die spezifische Abwehr erkennen kann. Ein passender Antikörper kann beispielsweise an eine Struktur auf der Aussenseite eines Virus binden. T-Zellen erkennen präsentierte Bruchstücke.",
+    folge:"Der Schlüssel hilft dir, dir die Passform vorzustellen. Im Körper wandert kein Schlüssel von Hand zu Hand. Verschiedene Abwehrzellen erkennen Merkmale desselben Erregers auf unterschiedliche Weise."
+  },
+  I: {
+    art:"verbindung", titel:"Eine Botin verbindet das Gewebe mit dem Lymphknoten.",
+    szene:"Auf der Botentasche siehst du drei Orte. Ordne sie so, dass die Nachricht vom Ort des Eindringens bis zum Rat gelangt.",
+    vorgang:"Eine dendritische Zelle nimmt im Gewebe Erregermaterial auf. Sie wandert über ein Lymphgefäss in einen nahen Lymphknoten. Dort zeigt sie T-Zellen kleine Erregerstücke auf ihrer Oberfläche.",
+    folge:"Im Lymphknoten kommen viele verschiedene T-Zellen vorbei. Das erhöht die Chance, dass eine Zelle mit passendem Rezeptor auf das gezeigte Stück trifft und aktiviert wird."
+  },
+  J: {
+    art:"spezifisch", titel:"Zwei unterschiedliche Ziele brauchen unterschiedliche Antworten.",
+    szene:"Im Rat liegen zwei Meldungen. Ein Virus ist noch frei unterwegs. In einem anderen Haus ist bereits eine Zelle befallen.",
+    vorgang:"Eine passende T-Helferzelle erkennt das präsentierte Stück und erhält zusätzliche Aktivierungssignale. Aktivierte T-Helferzellen unterstützen unter anderem passende B-Zellen und die zelluläre Abwehr. Beide Antworten können parallel ablaufen.",
+    folge:"Freie Viren sind für Antikörper erreichbar. Bei einer bereits infizierten Zelle kommt es darauf an, die betroffene Körperzelle zu erkennen. Im Spiel erkundest du zuerst Brans und dann Tildas Weg."
+  },
+  F: {
+    art:"spezifisch", titel:"Aus vielen B-Zellen reagieren die passenden.",
+    szene:"Bei Bran haben die Bienenschwärme verschiedene Zeichen. Vergleiche die Gravur in deiner Tasche mit den Zeichen am Stock.",
+    vorgang:"B-Zellen tragen unterschiedliche Rezeptoren. Bindet ein passendes Antigen und erhält die B-Zelle die nötigen Signale, etwa von einer T-Helferzelle, wird sie aktiviert. Sie vermehrt sich. Ein Teil ihrer Nachkommen wird zu Plasmazellen.",
+    folge:"Damit stehen viele Zellen bereit, die Antikörper bilden können, die an dasselbe Merkmal binden. Warum nur ein Schwarm passt, kannst du mit der Form deiner Gravur erklären."
+  },
+  K: {
+    art:"verbindung", titel:"Antikörper markieren. Fresszellen räumen auf.",
+    szene:"In der Siegelwerkstatt werden passende Siegel auf freie Goblins gesetzt. Beobachte, wer die Siegel herstellt und wer anschliessend aufräumt.",
+    vorgang:"Plasmazellen bilden passende Antikörper. Diese können freie Viren binden und ihnen den Eintritt in Körperzellen erschweren. Gebundene Antikörper können das Virus auch für Fresszellen markieren.",
+    folge:"Hier treffen sich beide Systeme am selben Ziel. Der Antikörper gehört zur spezifischen Abwehr. Ein Makrophage der angeborenen Abwehr kann das markierte Teilchen leichter aufnehmen und abbauen."
+  },
+  G: {
+    art:"spezifisch", titel:"Tilda prüft die Aussenseite einer befallenen Zelle.",
+    szene:"Am Brunnen stehen drei Häuser für drei Körperzellen. Suche das Haus, das aussen das passende Zeichen zeigt.",
+    vorgang:"Eine infizierte Körperzelle kann kleine Stücke von Virusproteinen an ihrer Oberfläche zeigen. Eine passende zytotoxische T-Zelle erkennt ein solches Stück und kann in der betroffenen Zelle ein geordnetes Absterben auslösen.",
+    folge:"Dadurch fällt ein Ort weg, an dem neue Viren entstehen könnten. Tilda bleibt draussen. Wenn du gleich das Schloss betrittst, wechselst du als Beobachter ins vergrösserte Zellmodell."
+  },
+  N: {
+    art:"zelle", titel:"Das ganze Schloss steht jetzt für eine einzige Zelle.",
+    szene:"Du gehst durch das offene Tor in die Zellhalle. Links zeigt ein Pult den Plan. Die bronzene Pforte weiter hinten führt zum Zellkern.",
+    vorgang:"Die äussere Schlossgrenze steht hier für die Zellmembran. Sie umgibt die Körperzelle und regelt den Stoffaustausch. Hinter dieser Grenze liegt das Zellinnere. Der Zellkern ist ein eigener Bereich darin.",
+    folge:"Im Hof hast du die Abwehr auf der Ebene des Körpers erlebt. Jetzt siehst du, was Tilda von draussen nicht sehen kann. Der Rundgang macht die Vorgänge in einer einzigen infizierten Zelle sichtbar."
+  },
+  O: {
+    art:"zelle", titel:"Die Kernhülle bildet eine zweite Grenze.",
+    szene:"Du stehst am bronzenen Bogen. Ordne die Begriffe von aussen nach innen, bevor du zum goldenen Archiv gehst.",
+    vorgang:"In einer Körperzelle mit Zellkern schützt die Kernhülle den Raum, in dem der grösste Teil der DNA liegt. Der Zellkern liegt also innerhalb der Zelle. Die DNA ist ein Molekül im Kern.",
+    folge:"Stell dir drei ineinanderliegende Ebenen vor. Du betrittst zuerst die Zelle, dann den Zellkern und findest darin die Erbinformation. Das hilft dir, die Bilder am nächsten Pult einzuordnen."
+  },
+  P: {
+    art:"zelle", titel:"Das goldene Archiv gehört zur Körperzelle.",
+    szene:"Die goldene Doppelleiter und das aufgeschlagene Buch zeigen zwei Ansichten derselben Idee. Ergänze die fehlenden Partner am DNA-Modell.",
+    vorgang:"DNA speichert Erbinformation in der Reihenfolge ihrer Bausteine. In der Doppelhelix liegen sich feste Partner gegenüber. Adenin (A) paart sich mit Thymin (T), Cytosin (C) mit Guanin (G).",
+    folge:"Das goldene Buch steht für die eigene Erbinformation der Zelle. Merke dir diesen Unterschied für die Kopierkammer. Die violette Vorlage dort stammt vom Virus."
+  },
+  Q: {
+    art:"zelle", titel:"Die befallene Zelle wird zum Produktionsort für Viren.",
+    szene:"Der Kopist verwendet an der Presse eine violette Vorlage. Finde heraus, woher sie stammt und wie Tilda die Nachbarhäuser schützen kann.",
+    vorgang:"Ein Virus bringt eigene Erbinformation mit. Es nutzt Bestandteile der befallenen Zelle, um Virusbestandteile herstellen zu lassen. Daraus können neue Viruspartikel entstehen. Das Schloss zeigt das Beispiel eines Virus, bei dem der Zellkern beteiligt ist. Andere Viren vermehren sich ausserhalb des Zellkerns.",
+    folge:"Jetzt erklärt sich Tildas Auftrag. Erkennt eine passende T-Killerzelle aussen ein Virusstück, kann sie die befallene Zelle zum Absterben bringen. So kann sie die weitere Ausbreitung begrenzen."
+  },
+  R: {
+    art:"spezifisch", titel:"Der zweite Markttag beginnt mit einem Vorsprung.",
+    szene:"Wochen später erscheint am Tor dasselbe Zeichen. Vergleiche, wie viel Vorbereitung die Abwehr beim ersten und beim zweiten Besuch braucht.",
+    vorgang:"Nach dem ersten Kontakt bleiben unter anderem passende B- und T-Gedächtniszellen erhalten. Beim erneuten Kontakt können sie sich schneller vermehren und eine gezielte Antwort in Gang setzen. Auch bereits vorhandene Antikörper können schützen.",
+    folge:"So kannst du einer Bewohnerin erklären, was eine Impfung bewirken kann. Der Körper übt das Erkennen eines Antigens. Beim späteren Kontakt kann er schneller reagieren und das Risiko einer schweren Erkrankung senken."
+  },
+  L: {
+    art:"ursprung", titel:"Die Abwehr braucht Nachschub aus dem Knochenmark.",
+    szene:"Die Markschmiede blickt in die Zeit vor dem Markttag. Im Zunftbuch steht, woher die Wachen kommen.",
+    vorgang:"Im roten Knochenmark entstehen aus blutbildenden Stammzellen verschiedene Blutzellen. Dazu gehören Vorläufer der angeborenen und der spezifischen Abwehr. B-Zellen reifen im Knochenmark heran.",
+    folge:"Entstehung, Reifung und Einsatz sind verschiedene Schritte. Eine reife B-Zelle kann später beispielsweise im Lymphknoten auf ihr passendes Antigen treffen."
+  },
+  M: {
+    art:"ursprung", titel:"T-Zellen haben einen eigenen Ort der Reifung.",
+    szene:"In der Wachschule ergänzt du den Ausbildungsort der T-Wachen. Verfolge ihren Weg von der Schmiede bis zum späteren Einsatz.",
+    vorgang:"Vorläufer von T-Zellen entstehen im Knochenmark. Sie wandern in den Thymus, ein Organ hinter dem Brustbein. Dort reifen sie und werden ausgewählt. Reife T-Zellen können anschliessend zwischen Blut und lymphatischen Organen zirkulieren.",
+    folge:"Die Wachschule steht für die Reifung. Die Begegnung mit dem passenden Erregerstück findet bei unserem Markttag später im Lymphknoten statt."
+  }
+};
+
 // The sign, map pin and mission card share the same heraldry and interaction point.
 const stationOrder = getSteps(0).map(step => step.code);
 const stationList = (() => {
@@ -1851,7 +1970,7 @@ function createStationSigns(T,scene) {
     [3.05,2.75,0], [-1.45,2.6,.55], [3.1,2.35,-.10], [-1.25,2.65,1.07],
     [1.0,-1.75,-1.03], [1.85,1.5,-1.15], [-2.5,.65,.62],
     [1.9,1.65,-.4], [2.05,1.5,.65], [2.15,1.45,-.7],
-    [-2.05,1.55,-.35], [2.0,1.9,.6], [-2.05,1.65,-.65], [-1.1,.72,.36], [2.6,.78,-.12], [-3.55,-.65,.56], [2.23,-.83,-.28]
+    [-2.05,1.55,-.35], [2.0,1.9,.6], [-2.05,1.65,-.65], [-2.1,-1.85,.32], [3.8,-.66,-.12], [-4.9,-1.6,.40], [2.25,-3.3,-.33]
   ];
   const signs = new T.Group();
   signs.name = "Wegzeichen im Schlossbezirk";
@@ -1881,6 +2000,7 @@ function createStationSigns(T,scene) {
   const face = new T.PlaneGeometry(3.05,1.024);
   const caps = [];
   const posts = [];
+  const tafeln = [];
   for (const [index,station] of stationList.entries()) {
     const [dx,dz,yaw] = placements[index];
     const post = new T.Group();
@@ -1889,6 +2009,10 @@ function createStationSigns(T,scene) {
     post.rotation.y = yaw;
     signs.add(post);
     posts.push(post.position);
+    const innen="NOPQ".includes(station.code);
+    const breite=innen ? .72 : 1;
+    post.scale.set(breite,innen ? .88 : 1,1);
+    tafeln.push({p:post.position,cos:Math.cos(yaw),sin:Math.sin(yaw),halb:halfWidth*breite,hoehe:post.scale.y});
     function mount(geometry,material,y,z=0) {
       const mesh = new T.Mesh(geometry,material);
       mesh.position.set(0,y,z);
@@ -1917,6 +2041,14 @@ function createStationSigns(T,scene) {
         cap.material = backing.material = stationList[i] === active ? gold : brass;
       });
     },
+    kameraBlockiert(x,y,z,r) {
+      if(y<boardBottom*.88-r||y>boardTop+.38+r)return false;
+      return tafeln.some(({p,cos,sin,halb,hoehe})=>{
+        if(y<boardBottom*hoehe-r||y>(boardTop+.38)*hoehe+r)return false;
+        const dx=x-p.x,dz=z-p.z;
+        return Math.abs(dx*cos-dz*sin)<=halb+r && Math.abs(dx*sin+dz*cos)<=.09+r;
+      });
+    },
     blocked(x,z,r) {
       // Only the shaft and its stone foot reach walking height.
       return posts.some(p => (x-p.x)**2 + (z-p.z)**2 < (r+.27)**2);
@@ -1940,7 +2072,14 @@ function fresszelleImVersuch(phase,anteil){
   return fig("zelle",155,67,1.07)+fig("blase",169,66,.74)+fig("virus",169,66,.53,1-t)+fig("teile",169,66,.85,t);
 }
 function abwehrUebersicht(){
-  return '<p>Dein Immunsystem hat zwei eng verbundene Teile. Stell dir vor, ein Virus kommt an das Schlosstor.</p><div class="abwehrzweige"><article><h3>Angeborene Abwehr</h3><p><b>Ist sofort bereit.</b> Haut und Schleimhäute halten viele Erreger draussen. Gelangen Erreger ins Gewebe, können Fresszellen sie aufnehmen und abbauen.</p><small>Tor Oris · Granulo · Makro</small></article><article><h3>Erworbene Abwehr</h3><p><b>Reagiert gezielt.</b> B-Zellen können zu Plasmazellen werden, die passende Antikörper bilden. Bestimmte T-Zellen erkennen infizierte Körperzellen. Gedächtniszellen helfen beim nächsten Kontakt.</p><small>Bran · Tilda · Rückkehr ans Tor</small></article></div><p class="verbindung"><b>Wie kommt die Nachricht weiter?</b> Im Lymphknoten zeigen Abwehrzellen anderen Zellen ein Erkennungsmerkmal des Erregers. So kann die passende gezielte Antwort beginnen, während die angeborene Abwehr weiterarbeitet.</p><details class="koerper"><summary>Wo im Körper passiert das?</summary><p>Viele Abwehrzellen entstehen im Knochenmark. T-Zellen reifen im Thymus, einem Organ hinter dem Brustbein. In Lymphknoten treffen Abwehrzellen aufeinander. Über Blut und Lymphe gelangen sie an verschiedene Orte. Im Märchen steht das Königreich für den Körper. Eine Mauer zeigt die Haut, ein einzelnes Haus eine Körperzelle. Die Wege auf der Schlosskarte verbinden die Aufgaben der Figuren.</p></details>';
+  const begriffe=[
+    ["Antigen","Ein Erkennungsmerkmal, gegen das sich eine spezifische Immunantwort richten kann. Im Spiel steht die Gravur dafür."],
+    ["Antikörper","Ein Eiweiss, das Plasmazellen bilden. Es kann an ein passendes Antigen binden. Im Märchen übernehmen die Bienen diese Rolle."],
+    ["Phagozytose","Eine Fresszelle umschliesst ein Teilchen und nimmt es auf. Anschliessend kann sie es abbauen."],
+    ["Antigenpräsentation","Eine Zelle zeigt ein Bruchstück eines Proteins zusammen mit einem körpereigenen Trägermolekül an ihrer Oberfläche. Passende T-Zellen können es dort erkennen."],
+    ["Gedächtniszelle","Eine langlebige B- oder T-Zelle, die nach einer gezielten Antwort erhalten bleibt und beim erneuten Kontakt rascher reagieren kann."]
+  ];
+  return '<dl>'+begriffe.map(([wort,sinn])=>'<dt><b>'+wort+'</b></dt><dd>'+sinn+'</dd>').join("")+'</dl>';
 }
 
 /* Lokale Oberflächen für Schloss Zytos.
