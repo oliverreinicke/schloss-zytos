@@ -1962,7 +1962,9 @@ const begruessung={A:"gateAgain",C:"granuloAgain",D:"macroAgain",F:"branAgain",G
 function wissenskennung(s){return s.voiceKey===7?"R":s.code}
 function closeVoice(){
   if(!wiedergabe)return;
-  const {medium,reset}=wiedergabe;wiedergabe=null;
+  const kanal=wiedergabe;wiedergabe=null;
+  if(kanal.beenden){kanal.beenden();return}
+  const {medium,reset}=kanal;
   medium.ontimeupdate=medium.onplaying=medium.onpause=medium.onwaiting=medium.onended=medium.onerror=null;
   medium.pause();reset();
   game?.setSpeaking?.(false);score.setDucked(false);
@@ -2134,17 +2136,91 @@ function koerperText(info){
     '<div class="'+(feld==="merkmal"?"erkennungsmerkmal":"folge")+'"><h4 data-absatz>'+abschnitte[2*i]+'</h4><p data-absatz>'+abschnitte[2*i+1]+'</p></div>').join("");
   return '<div class="vorlesetext"><div data-absatz class="artmarke '+info.art+'">'+art+'</div><h3 data-absatz class="lerntitel">'+titel+'</h3><p data-absatz class="vorgang">'+vorgang+'</p>'+details+'</div>';
 }
-function fachtextHoeren(taste,info){
-  const teile=taste.parentElement.querySelectorAll(".vorlesetext [data-absatz]");
+function fachtextHoeren(platz,info){
+  const teile=platz.parentElement.querySelectorAll(".vorlesetext [data-absatz]");
+  const taste=document.createElement("button");
+  taste.type="button";taste.className="vorlesen";
+  const symbol=document.createElement("span"), label=document.createElement("span");
+  symbol.setAttribute("aria-hidden","true");taste.append(symbol,label);
+  const player=document.createElement("audio");
+  player.controls=true;player.preload="metadata";
+  player.setAttribute("aria-label","Erzählerin · "+info.titel);
+  for(const [url,typ] of [[info.mp3,"audio/mpeg"],[info.src,"audio/mp4"]]){
+    const quelle=document.createElement("source");
+    quelle.type=typ;quelle.src=url;player.append(quelle);
+  }
+  const direkt=document.createElement("a");
+  direkt.href=info.mp3;
+  if(info.mp3.startsWith("data:")){
+    direkt.download="Schloss Zytos – "+info.titel+".mp3";direkt.textContent="MP3 speichern";
+  }else{
+    direkt.target="_blank";direkt.rel="noopener";direkt.textContent="MP3 direkt öffnen";
+  }
+  const meldung=document.createElement("small");
+  meldung.setAttribute("role","status");
+  platz.className="fachspieler";platz.append(taste,player,direkt,meldung);
+  function beschriften(){
+    const laeuft=!player.paused&&!player.ended;
+    symbol.textContent=laeuft?"Ⅱ":"▶";
+    label.textContent=laeuft?"Vorlesen pausieren":player.currentTime>0&&!player.ended?"Vorlesen fortsetzen":"Text vorlesen lassen";
+    taste.setAttribute("aria-label",label.textContent+" · Erzählerin");
+  }
+  beschriften();
   let bisher=-1;
-  return hoertaste(taste,{rolle:"erz",src:info.src},"Diesen Text vorlesen · Erzählerin",null,zeit=>{
-    let index=-1;
-    if(zeit!==null)for(const start of info.zeiten){if(start>zeit)break;index++}
+  function markieren(index){
     if(index===bisher)return;
     if(bisher>=0)teile[bisher].removeAttribute("aria-current");
     if(index>=0)teile[index].setAttribute("aria-current","true");
     bisher=index;
-  });
+  }
+  const kanal={medium:player,taste:player,beenden(){
+    player.pause();beschriften();markieren(-1);score.setDucked(false);
+  }};
+  function beginnen(){
+    if(player.paused)return;
+    if(!player.isConnected||document.hidden||player.closest("[hidden],details:not([open])")){player.pause();return}
+    if(wiedergabe!==kanal){
+      stopFilm();closeVoice();wiedergabe=kanal;
+      if(!state.voice){state.voice=true;save()}
+    }
+    meldung.textContent="";beschriften();
+  }
+  function mitlesen(){
+    if(wiedergabe!==kanal)return;
+    let index=0;
+    while(index+1<info.zeiten.length&&info.zeiten[index+1]<=player.currentTime)index++;
+    markieren(index);
+  }
+  player.onplay=beginnen;
+  player.onplaying=()=>{beginnen();if(wiedergabe===kanal&&!player.paused){score.setDucked(true);mitlesen()}};
+  player.ontimeupdate=player.onseeked=mitlesen;
+  player.onpause=()=>{beschriften();if(wiedergabe===kanal)score.setDucked(false)};
+  player.onwaiting=()=>{if(wiedergabe===kanal)score.setDucked(false)};
+  player.onended=()=>{if(wiedergabe===kanal)closeVoice()};
+  function fehler(){
+    if(wiedergabe===kanal)closeVoice();
+    meldung.textContent="Die Aufnahme lässt sich hier nicht abspielen. Über den MP3-Link kannst du sie separat anhören.";
+  }
+  player.onerror=fehler;
+  player.lastElementChild.addEventListener("error",fehler);
+  direkt.onclick=()=>{stopFilm();closeVoice()};
+  function starten(){
+    if(!state.voice)return;
+    if(wiedergabe!==kanal){stopFilm();closeVoice();wiedergabe=kanal}
+    meldung.textContent="";
+    player.play().catch(err=>{
+      if(wiedergabe!==kanal||err.name==="AbortError")return;
+      if(err.name==="NotAllowedError"){
+        closeVoice();meldung.textContent="Zum Anhören auf «"+label.textContent+"» drücken.";
+      }else fehler();
+    });
+  }
+  taste.onclick=()=>{
+    if(!player.paused&&!player.ended){player.pause();return}
+    if(!state.voice){state.voice=true;save()}
+    starten();
+  };
+  return starten;
 }
 // Jede Frage verändert ein Detail der Szene, damit die Zuordnung begründet werden muss.
 const abwehrProben={
@@ -2267,20 +2343,23 @@ function mission(side=null){
     '<p class="figureline">'+(voice?(voice.rolle==="erz"?voice.text:"«"+voice.text+"»"):s.line)+'</p><button type="button" class="sprechknopf" id="replay"></button></details>'+
     '<p id="filmWeiterHinweis" role="status"></p><button class="primary" type="button" id="zuHinweisen">Vorgang im Körper verstehen →</button></section>'+
     '<section class="stationsseite" id="sicht-koerper" aria-labelledby="wahl-koerper" hidden>'+
-    '<button class="sprechknopf fachvorlesen" id="wissenTaste" type="button"></button>'+koerperText(info)+
+    '<div id="stationston"></div>'+koerperText(info)+
     roleHTML+schaubild+'<details class="zuordnung" id="abwehrProbe"></details>'+
     '<details class="dialogText"><summary>Unspezifisch und spezifisch vergleichen</summary>'+abwehrVergleich()+'</details>'+
     '<button class="primary" type="button" id="zumAuftrag">Aufgabe lösen →</button></section>'+
     '<section class="stationsseite" id="sicht-auftrag" aria-labelledby="wahl-auftrag" hidden>'+
     '<h3 class="auftragsfrage">'+s.question+'</h3>'+sigil+'<div id="choices" class="choices"></div><div id="feedback" aria-live="polite"></div><div id="uebergang" class="wegtext" hidden></div><div id="actions" class="row"></div></section>'+
     '<span class="smalltxt stimmenstatus" id="voiceHint" role="status"></span>',"stationenfenster");
+  const fachtextStarten=fachtextHoeren(el("stationston"),info);
   function waehlen(ziel){
+    if(!el("sicht-"+ziel).hidden)return;
     stopFilm();closeVoice();
     for(const [id] of abschnitte){
       el("sicht-"+id).hidden=id!==ziel;
       el("wahl-"+id).setAttribute("aria-pressed",String(id===ziel));
     }
     panel.scrollTop=0;el("wahl-"+ziel).focus({preventScroll:true});
+    if(ziel==="koerper")fachtextStarten();
   }
   for(const [id] of abschnitte)el("wahl-"+id).onclick=()=>waehlen(id);
   el("zuHinweisen").onclick=()=>waehlen("koerper");
@@ -2292,7 +2371,6 @@ function mission(side=null){
     el("stationsfilm").append(hinweis);
   }
   if(role)game.talk(role);
-  fachtextHoeren(el("wissenTaste"),info);
   abwehrProbe(el("abwehrProbe"),kennung);
   if(voice){
     hoertaste(el("replay"),voice,(voice.rolle==="erz"?"Geschichte":"Dialog")+" · "+rollennamen[voice.rolle],role);
@@ -2446,7 +2524,7 @@ function abwehrLernen(introStarten=false,auftaktStarten=false){
     closeVoice();
     const info=stationsWissen[filmDaten[i].station], block=el("nachschlageText");
     block.innerHTML=koerperText(info);
-    fachtextHoeren(button("",null,"sprechknopf",block),info);
+    const platz=document.createElement("div");block.prepend(platz);fachtextHoeren(platz,info);
     filmKarte(el("medienfilm"),i,abspielen);
   }
   stationNachschlagen(false);
@@ -2485,8 +2563,8 @@ function abwehrLernen(introStarten=false,auftaktStarten=false){
   function auswaehlen(abspielen){
     closeVoice();el("voiceHint").textContent="";
     const {aufnahme,titel,info}=auswahl[wahl.selectedIndex]||auswahl[0];
-    beitrag.innerHTML='<strong>'+titel+'</strong><button type="button" id="buchTaste" class="sprechknopf"></button>'+(info?koerperText(info):'<p>'+aufnahme.text+'</p>');
-    const starten=info?fachtextHoeren(el("buchTaste"),info):hoertaste(el("buchTaste"),aufnahme,"Einführung anhören · Erzählerin");
+    beitrag.innerHTML='<strong>'+titel+'</strong>'+(info?'<div id="buchTon"></div>'+koerperText(info):'<button type="button" id="buchTaste" class="sprechknopf"></button><p>'+aufnahme.text+'</p>');
+    const starten=info?fachtextHoeren(el("buchTon"),info):hoertaste(el("buchTaste"),aufnahme,"Einführung anhören · Erzählerin");
     if(abspielen)starten();
   }
   wahl.onchange=()=>auswaehlen(true);
@@ -2520,7 +2598,7 @@ el("mapBtn").onclick=map;el("menuBtn").onclick=menu;el("journalBtn").onclick=jou
 for(const btn of document.querySelectorAll("[data-key]")){btn.addEventListener("pointerdown",e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);game?.setKey(btn.dataset.key,true)});btn.addEventListener("lostpointercapture",()=>game?.setKey(btn.dataset.key,false))}
 const movement=["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyW","KeyA","KeyS","KeyD","ShiftLeft","ShiftRight"];
 window.addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;
-  if(screen){if(e.code==="Escape"){e.preventDefault();closePanel();return}if(e.code==="Tab"){const list=[...panel.querySelectorAll('button:not([disabled]),textarea,input,select,summary,video[controls]')].filter(n=>n.getClientRects().length);if(list.length){if(e.shiftKey&&(document.activeElement===list[0]||document.activeElement===el("panelTitle"))){e.preventDefault();list.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===list.at(-1)){e.preventDefault();list[0].focus()}}}
+  if(screen){if(e.code==="Escape"){e.preventDefault();closePanel();return}if(e.code==="Tab"){const list=[...panel.querySelectorAll('button:not([disabled]),textarea,input,select,summary,video[controls],audio[controls],a[href]')].filter(n=>n.getClientRects().length);if(list.length){if(e.shiftKey&&(document.activeElement===list[0]||document.activeElement===el("panelTitle"))){e.preventDefault();list.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===list.at(-1)){e.preventDefault();list[0].focus()}}}
     if(!e.repeat&&((screen==="map"&&e.code==="KeyM")||(screen==="journal"&&e.code==="KeyJ"&&document.activeElement?.tagName!=="TEXTAREA"))){e.preventDefault();closePanel()}return}
   if(!active)return;if(movement.includes(e.code)){e.preventDefault();game.setKey(e.code,true);return}if(e.repeat)return;if(e.code==="KeyC"){game.recenter();return}
   if(["KeyE","Enter","KeyM","KeyJ","Escape"].includes(e.code)){if(e.code==="Enter"&&document.activeElement?.tagName==="BUTTON")return;e.preventDefault();if(e.code==="KeyE"||e.code==="Enter")interact();if(e.code==="KeyM")map();if(e.code==="KeyJ")journal();if(e.code==="Escape")menu()}
